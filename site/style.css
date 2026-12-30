@@ -28,6 +28,8 @@ h2{font-size:34px;line-height:1.02;font-weight:850;font-stretch:112%;margin:0 0 
 .row small{display:block;font-weight:400;color:var(--dim);font-size:13.5px;margin-top:1px}.row em{font-style:normal;font-weight:400;color:var(--dim);font-size:14px}
 .bar{height:6px;border-radius:3px;margin-top:6px}
 .face{width:40px;height:40px;border-radius:50%;flex:none;display:grid;place-items:center;color:#fff;font-weight:700;font-size:14px;background-size:1000% auto;border:2.5px solid var(--c);background-color:var(--c)}
+.seas{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0 4px}.seas button{background:var(--field);display:flex;align-items:center;justify-content:space-between;padding:0 14px}.seas button:hover{outline:2px solid var(--line)}.seas small{color:var(--dim);font-weight:500;font-size:14px}
+.shows .row{content-visibility:auto;contain-intrinsic-size:auto 40px}
 .stack{display:flex}.stack .face+.face{margin-left:-14px}.stack .face{box-shadow:0 0 0 2px var(--bg)}
 .dot{width:16px;height:16px;border-radius:5px;background:var(--c)}
 .head{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:center;margin-bottom:6px}.head .face{width:92px;height:92px;border-width:4px;font-size:30px}.head h2{font-size:27px;margin:0 0 4px}.head p{margin:0!important}

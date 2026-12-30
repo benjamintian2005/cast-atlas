@@ -1,5 +1,5 @@
 """Episode plots and characters from English Wikipedia (CC BY-SA). One request at a time, cached, as Wikipedia asks."""
-import re, json, html, time, fcntl, hashlib
+import re, json, html, time, fcntl, hashlib, threading
 
 norm = lambda s: re.sub(r'[^a-z0-9]', '', re.sub(r'\(.*?\)$', '', s.lower().replace('&', 'and')))
 page = lambda t: (lambda u: u[:1].upper()+u[1:])(t.split('#')[0].strip().replace('_', ' '))
@@ -16,7 +16,9 @@ class Wikipedia:
             with open(self.cache/'wikipedia.lock', 'a+') as lock:                      # builds running side by side share one queue
                 fcntl.flock(lock, fcntl.LOCK_EX); lock.seek(0); last = float(lock.read() or 0); time.sleep(min(self.GAP, max(0, last+self.GAP-time.time())))
                 r = self.http.get(self.API, params={**p, 'maxlag': 5}, timeout=60); lock.truncate(0); lock.write(str(time.time()))
-            if r.status_code == 200 and 'error' not in r.json(): f.write_bytes(r.content); return r.json()
+            if r.status_code == 200 and 'error' not in r.json():
+                if p.get('prop') != 'revisions': f.write_bytes(r.content)              # page texts are filed one by one instead
+                return r.json()
             time.sleep(max(5, int(r.headers.get('retry-after') or 0)))
         raise RuntimeError(f'Wikipedia did not answer ({r.status_code})')
     def shelf(self, t): return self.cache/('wp_'+hashlib.md5(t.encode()).hexdigest())
@@ -30,17 +32,50 @@ class Wikipedia:
             if f in got: self.shelf(t).write_text(json.dumps([f, got[f]]))
     def load(self, titles):
         titles = [t for t in dict.fromkeys(map(page, titles)) if t and t not in self.to]; ask = [t for t in titles if not self.shelf(t).exists()]
+        if ask: self.fetch(ask)
+        for t in titles:
+            f, text = json.loads(self.shelf(t).read_text()) if self.shelf(t).exists() else (t, None); self.to[t] = f
+            if text is not None: self.text[f] = text
+    def fetch(self, ask):
         for i in range(0, len(ask), 50):
             part, cont = ask[i:i+50], {}
             while True:
                 d = self.ask(prop='revisions', rvprop='content', rvslots='main', redirects=1, titles='|'.join(part), **cont); self.keep(part, d)
                 if 'continue' not in d: break
                 cont = d['continue']
-        for t in titles:
-            f, text = json.loads(self.shelf(t).read_text()) if self.shelf(t).exists() else (t, None); self.to[t] = f
-            if text is not None: self.text[f] = text
     def __call__(self, t): self.load([t]); return self.text.get(self.to[page(t)])
     def search(self, q, n=5): return [r['title'] for r in self.ask(list='search', srsearch=q, srlimit=n).get('query', {}).get('search', [])]
+
+class Pool:
+    """Many shows reading Wikipedia at once: their page wishes are put together, so every request carries up to 50 pages."""
+    def __init__(self, session, cache): self.w = Wikipedia(session, cache); self.want, self.cond, self.busy, self.sent = {}, threading.Condition(), 0, 0
+    def member(self):
+        pool = self
+        class Member(Wikipedia):
+            def fetch(self, ask):
+                with pool.cond:
+                    pool.want.update(dict.fromkeys(ask)); pool.busy -= 1; pool.cond.notify_all()
+                    pool.cond.wait_for(lambda: not any(t in pool.want for t in ask)); pool.busy += 1
+        return Member(self.w.http, self.w.cache)
+    def run(self, jobs, log):
+        """jobs: {name: function(wikipedia)}"""
+        def one(name, f):
+            try: f(self.member())
+            except Exception as e: log(f'{name}: {e!r}'[:200])
+            finally:
+                with self.cond: self.busy -= 1; self.left.discard(name); self.cond.notify_all()
+        self.busy, self.left = len(jobs), set(jobs)
+        for j in jobs.items(): threading.Thread(target=one, args=j, daemon=True).start()
+        while self.left or self.want:
+            with self.cond:
+                self.cond.wait_for(lambda: len(self.want) >= 50 or self.busy <= 0 and (self.want or not self.left), 20); part = list(self.want)[:50]
+            if not part: continue
+            try: self.w.fetch(part)
+            except Exception as e: log(f'Wikipedia: {e!r}'[:200])
+            self.sent += 1; log(f'batch {self.sent}: {len(part)} pages, {len(self.want)-len(part)} waiting, {len(self.left)} shows still reading')
+            with self.cond:
+                for t in part: self.want.pop(t, None)
+                self.cond.notify_all()
 
 def tidy(x):
     x = re.sub(r'<!--.*?-->|<ref[^>/]*/>|<ref.*?</ref>|<gallery.*?</gallery>', ' ', x, flags=re.S)
@@ -103,10 +138,10 @@ def add_plots(W, rows):
 character_pages = lambda t: [f'List of {t} characters', f'Characters of {t}', f'List of characters in {t}', f'List of recurring {t} characters', f'List of {t} main characters']
 GENERIC = re.compile(r'^(the )?(main|recurring|minor|major|supporting|other|additional|guest|secondary|background|notable|overview|cast|characters?|see also|references?|notes?|external|further|creation|reception|introduc|season|series|appear|concept|conception|development|merch|animals?$|families|family$|voice|table|key|sources|works|citations|humans?$|protagonists?|antagonists?|villains?|allies|friends$|students?$|staff$|adults$|children$)|season|episode|appearing|appearances| arc$|^\d', re.I)
 PLAYED = re.compile(r'voiced by|portrayed by|played by|portrayed in|voice[sd]? (?:actor|actress)|\{\{\s*(?:voiced|portrayed)', re.I)
-def heading_people(W, title, known):
+def heading_people(W, title, known, extra=()):
     """{name: ([headings above it], does its entry say who plays it?)} from the character pages."""
     out = {}
-    for t in dict.fromkeys(filter(None, (W.to.get(page(p)) for p in character_pages(title)))):
+    for t in dict.fromkeys(filter(None, (W.to.get(page(p)) for p in [*character_pages(title), *extra]))):
         x, path = W.text.get(t, ''), {}; found = list(re.finditer(r'^(={2,6})\s*(.*?)\s*\1\s*$|^[;*:]*\s*(?:\'\'\')(.{2,60}?)(?:\'\'\')|^;\s*([^:\n]{2,60})', x, re.M))
         for m, end in zip(found, [n.start() for n in found[1:]]+[len(x)]):
             name = re.sub(r'\s*\(.*?\)\s*$', '', tidy(LINK.sub(lambda l: l[2] or l[1], re.sub(r'\{\{\s*anchor[^{}]*\}\}|<span[^>]*>\s*</span>', '', m[2] or m[3] or m[4], flags=re.I)))).strip(' ":,'); above = [v for k, v in path.items() if not m[1] or k < len(m[1])]

@@ -6,13 +6,21 @@ Maps of who shares scenes with whom in a TV show. Close together = often in scen
 
     python3 serve.py            # then open http://localhost:8765
 
-Home is a sea where every show is an island. Open one for its map, click a person for their orbit, click land for a group.
+Home is four seas (comedy, drama, animation, anime) where every show is an island. Open one for its map, click a person for their orbit, click land for a group.
 Zooming far in or out, Escape and the Back button move between those levels. `/` jumps to the search box.
 
 Search any show. If there is no map yet, press "Build a map" (only with serve.py running). From the command line:
 
-    python3 pipeline/build.py "Seinfeld"
-    python3 pipeline/check.py                                      # sanity checks on every map
+    python3 pipeline/build.py "Seinfeld"                           # one show
+    python3 pipeline/library.py                                    # every show in pipeline/shows.json that has no map yet
+    python3 pipeline/library.py --again --only "Lost" "House"      # draw these again
+    python3 pipeline/check.py                                      # checks every map, also against the pairs fans expect (known.json)
+
+`shows.json` is the library. Most shows need no hints. The ones that do list a TVmaze id, a Wikipedia article, extra character pages,
+names that are one person (`same`) or a word that always means one person (`words`).
+
+`library.py` reads Wikipedia for all shows together, then draws. It holds a map back if fewer than 60% of episodes have a plot, fewer than
+8 characters are found, or one group swallows more than 70% of the cast. It also names leads that are missing or suspiciously small.
 
 Needs Python 3 with requests, numpy, scipy, scikit-learn, networkx and Pillow. No keys or accounts.
 
@@ -30,7 +38,7 @@ Needs Python 3 with requests, numpy, scipy, scikit-learn, networkx and Pillow. N
 Wikipedia allows an anonymous tool 10 requests a minute, so a new show takes one to a few minutes. Everything is cached.
 
 `site/` is a plain static site. `geo.js` turns a show's points into land and finds room for names, `app.js` does the rest.
-`data/` holds per show a .json, a face sheet (.webp) and the five leads (.s.webp); `index.json` feeds the home map and search.
+`data/` holds per show a .json, a face sheet (.webp) and the five leads (.s.webp); `index.json` feeds the home map and search, `leads.webp` holds the small faces on the islands.
 
 ## Known limits
 
