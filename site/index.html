@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Cast Atlas</title>
+<meta name="claude:search" content="An interactive atlas of TV casts. The home view is a sea where every show is an island; open one to see its characters as faces on a drawn map, where each group has its own coloured land and people who spend time together live close together. Click a character to see everyone orbit them by closeness. Search covers shows and characters. Also called a character network, relationship map or cast graph, like the Twitch streamer atlas.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..900&display=swap" rel="stylesheet">
+<link href="style.css" rel="stylesheet"></head>
+<body>
+<canvas id="c" aria-label="The map. Everything on it can also be reached from the search box and the panel."></canvas>
+<div id="rail">
+  <div id="bar">
+    <a id="brand" href="#all-shows">Cast Atlas</a>
+    <div id="combo"><label for="find">Search shows and characters</label><input id="find" type="search" role="combobox" aria-expanded="false" aria-controls="hits" autocomplete="off" spellcheck="false" placeholder="Search a show or character"><div id="hits" role="listbox" hidden></div></div>
+    <button id="back" hidden></button>
+  </div>
+  <aside id="side" aria-label="Details"><button id="grip" aria-expanded="false" aria-controls="body"><span>More</span></button><div id="body" aria-live="polite"><p>Loading the atlas…</p></div></aside>
+</div>
+<div id="tip" hidden></div>
+<div id="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="zfit">Fit</button></div>
+<script src="d3.min.js"></script><script src="geo.js"></script><script src="app.js"></script>
+</body></html>
