@@ -103,7 +103,7 @@ def person_text(d, i):
     n = d['nodes'][i]; near = [d['nodes'][j]['n'] for _, j in d['near'][i][:3]]
     return f"Closest to {both(near)}. "+(f"In {count(n['e'], 'episode')} of {d['title']}." if d['source'] == 'scenes' else f"Part of {count(n['e'], 'episode plot')} of {d['title']}.")
 
-def pages(L, address, out):
+def pages(L, address, out, unlisted):
     root = urllib.parse.urlparse(address).path or '/'; shell = (SITE/'index.html').read_text()
     shell = re.sub(r'<title>.*?</title>\n<meta name="claude:search".*?>\n', '@HEAD@\n', shell, flags=re.S).replace('<html lang="en">', f'<html lang="en" data-root="{esc(root)}">').replace('<p>Loading the atlas…</p>', '@BODY@').replace('href="#all-shows"', f'href="{esc(root)}"'); assert shell.count('@HEAD@') == shell.count('@BODY@') == 1
     def write(at, h, b): f = out/f'{at}.html'; f.parent.mkdir(exist_ok=True); f.write_text(shell.replace('@HEAD@', h).replace('@BODY@', b))
@@ -122,7 +122,10 @@ def pages(L, address, out):
     write('404', f'<base href="{esc(root)}"><title>Not found · Cast Atlas</title><meta name="robots" content="noindex">', b)
     (out/'credits.html').write_text(credits(L).replace('<title>Credits · Cast Atlas</title>', head('credits', 'Credits', 'Where the maps, words and pictures in Cast Atlas come from, and how to have something changed or removed.', 'home', 'The home map: every show is an island', address, root)).replace('href="./"', f'href="{esc(root)}"').replace('href="#ask"', f'href="{esc(root)}credits#ask"')); at.append('credits')
     (out/'sitemap.xml').write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+'\n'.join(f'<url><loc>{esc(address+p)}</loc></url>' for p in at)+'\n</urlset>\n')
-    (out/'robots.txt').write_text(f'User-agent: *\nAllow: /\nSitemap: {address}sitemap.xml\n'); (out/'vercel.json').write_text(json.dumps(dict(cleanUrls=True, trailingSlash=False), indent=1)); return at
+    (out/'robots.txt').write_text('User-agent: *\nAllow: /\n'+('' if unlisted else f'Sitemap: {address}sitemap.xml\n'))
+    host = dict(cleanUrls=True, trailingSlash=False)             # unlisted: a header and not robots.txt, which would also stop link previews
+    if unlisted: host['headers'] = [dict(source='/(.*)', headers=[dict(key='X-Robots-Tag', value='noindex')])]
+    (out/'vercel.json').write_text(json.dumps(host, indent=1)); return at
 
 # ---------- credits ----------
 def credits(L):
@@ -169,7 +172,7 @@ details{{font-size:15px;color:var(--dim)}}details a{{margin:0}}summary{{cursor:p
 '''
 
 if __name__ == '__main__':
-    ap = argparse.ArgumentParser(); ap.add_argument('--address', required=True, help='where the site will live, such as https://example.com'); ap.add_argument('--lanes', type=int, default=4); a = ap.parse_args()
+    ap = argparse.ArgumentParser(); ap.add_argument('--address', required=True, help='where the site will live, such as https://example.com'); ap.add_argument('--unlisted', action='store_true', help='ask search engines to leave it out'); ap.add_argument('--lanes', type=int, default=4); a = ap.parse_args()
     address = a.address.rstrip('/')+'/'
     if not re.match(r'https?://[^/]+/', address): sys.exit('The address has to start with https://')
     L = shows(); cards(L, a.lanes); new = ROOT/'.dist'; shutil.rmtree(new, ignore_errors=True)
@@ -177,5 +180,5 @@ if __name__ == '__main__':
     for d in L:
         (new/'cards'/d['slug']).mkdir()
         for n in [d['slug'], *(f"{d['slug']}/{i}" for i in d['ids'][:LEADS])]: shutil.copy(KEPT/f'{n}.jpg', new/'cards'/f'{n}.jpg')
-    at = pages(L, address, new); shutil.rmtree(DIST, ignore_errors=True); new.rename(DIST)
+    at = pages(L, address, new, a.unlisted); shutil.rmtree(DIST, ignore_errors=True); new.rename(DIST)
     files = [f for f in DIST.rglob('*') if f.is_file()]; print(f"dist/ is ready: {len(at):,} addresses, {len(files):,} files, {sum(f.stat().st_size for f in files)/1e6:.0f} MB")

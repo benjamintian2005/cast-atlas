@@ -1,5 +1,7 @@
 # Cast Atlas
 
+**https://cast-atlas.vercel.app**
+
 Maps of who shares scenes with whom in a TV show. Close together = often in scenes together. Colour = group.
 
 ## Use it
@@ -35,7 +37,12 @@ gives every show and character an address (`/friends`, `/friends/rachel-green`) 
 the site's own map code (`card.js`) in Chrome without a window: one for the home map, one per show and one for each show's five leads. Only what changed
 is drawn again. `dist/` is plain files for a host that serves `friends.html` as `/friends` and `404.html` for the rest; `vercel.json` asks Vercel for that.
 
-Old `#` links keep working on the public site.
+Old `#` links keep working on the public site. To put a new version online:
+
+    python3 pipeline/share.py --address https://cast-atlas.vercel.app --unlisted
+    vercel deploy dist --prod --yes --project cast-atlas --archive=tgz
+
+`--unlisted` asks search engines to leave the site out; link previews still work. Leave it off to be found.
 
 ## When someone wants a picture gone
 
