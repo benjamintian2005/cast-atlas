@@ -24,6 +24,29 @@ names that are one person (`same`) or a word that always means one person (`word
 
 Needs Python 3 with requests, numpy, scipy, scikit-learn, networkx and Pillow. No keys or accounts.
 
+## The public site
+
+`site/` is one page for everything and works anywhere, with addresses like `#friends--rachel-green`. What makes link previews never runs the map, so
+
+    python3 pipeline/share.py --address https://example.com        # makes dist/, about half a minute
+    python3 serve.py dist                                          # look at it on http://localhost:8766
+
+gives every show and character an address (`/friends`, `/friends/rachel-green`) with its own title, text and preview picture. The pictures are drawn by
+the site's own map code (`card.js`) in Chrome without a window: one for the home map, one per show and one for each show's five leads. Only what changed
+is drawn again. `dist/` is plain files for a host that serves `friends.html` as `/friends` and `404.html` for the rest; `vercel.json` asks Vercel for that.
+
+Old `#` links keep working on the public site.
+
+## When someone wants a picture gone
+
+    python3 pipeline/faces.py off "Friends" "Ross Geller"          # one person
+    python3 pipeline/faces.py off "Friends"                        # everyone in the show
+    python3 pipeline/faces.py on "Friends"                         # pictures back
+
+This takes the pictures out of the files, shows initials instead, and is noted in `shows.json` so no later build brings them back. Then run `share.py` and
+put the site online again. The credits page (`site/credits.html`, made by `share.py` whenever the library changes) tells people how to ask.
+Pictures that were already on GitHub stay in its history.
+
 ## How it works
 
 1. TVmaze lists the episodes and credits. When shows share a name, the one with most episodes wins.

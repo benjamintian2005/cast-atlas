@@ -1,19 +1,21 @@
 // Cast Atlas. Three scenes on one canvas:
-//   world  every show is an island          #all-shows
-//   map    one show, one country per group  #family-guy
-//   orbit  one person in the middle         #family-guy--brian-griffin
+//   world  every show is an island          /                            or  #all-shows
+//   map    one show, one country per group  /family-guy                  or  #family-guy
+//   orbit  one person in the middle         /family-guy/brian-griffin    or  #family-guy--brian-griffin
+// The public site (pipeline/share.py) has real addresses and says so with data-root; anywhere else the part after # does it.
 // Shows are drawn with the same land in world and map, so opening one is a single unbroken zoom.
 {
 const $ = s => document.querySelector(s), cv = $('#c'), ctx = cv.getContext('2d'), side = $('#side'), body = $('#body');
 const h = (tag, props = {}, ...kids) => { const { attr, css, ...rest } = props, e = Object.assign(document.createElement(tag), rest); for (const k in attr) e.setAttribute(k, attr[k]); for (const k in css) e.style.setProperty(k, css[k]); e.append(...kids.flat().filter(k => k != null)); return e; };
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const ROOT = document.documentElement.dataset.root, CARD = window.CARD;      // CARD: pipeline/card.js is drawing preview pictures
 const plural = (n, w) => `${n.toLocaleString('en')} ${w}${n === 1 ? '' : 's'}`;
 
 let W = 0, H = 0, box = {}, T = d3.zoomIdentity, C = {};
 let scene = 'world', world = [], cur = null;                     // cur: the open show's island in `world`
 let D = null, N = [], adj = [], faces = [];                      // the open show
 let sel = null, grp = null, hover = null, over = null, ping = null;
-let rings = null, landA = 1, ringA = 0, faceA = 1, fitK = 1, server = false, job = 0, timer = null;
+let lost = false, rings = null, landA = 1, ringA = 0, faceA = 1, fitK = 1, server = false, job = 0, timer = null;
 
 // ---------- colours follow the theme ----------
 function colours() {
@@ -70,13 +72,13 @@ function fillWorld() {                                            // a few islan
   requestAnimationFrame(next);
 }
 function crew(w) {                                                // the five leads, fetched when an island is big enough to show them
-  if (w.top.length || w.asked) return; w.asked = true; const im = new Image(); im.onload = () => { w.top = d3.range(5).map(i => w.m[i]?.[4] ? circle(im, i*96, 0, 96) : null); draw(); }; im.src = `data/${w.slug}.s.webp`;
+  if (w.top.length || w.asked) return; w.asked = true; if (!w.m.slice(0, 5).some(m => m[4])) return; const im = new Image(); im.onload = () => { w.top = d3.range(5).map(i => w.m[i]?.[4] ? circle(im, i*96, 0, 96) : null); draw(); }; im.src = `data/${w.slug}.s.webp`;
 }
 
 // ---------- opening one show ----------
 const kept = new Map();
 function fetchShow(slug) {
-  if (!kept.has(slug)) kept.set(slug, (async () => { const r = await fetch(`data/${slug}.json`); if (!r.ok) throw new Error('missing'); const d = await r.json(), im = new Image(); im.src = `data/${slug}.webp`; try { await im.decode(); } catch { } return { d, im }; })().catch(e => { kept.delete(slug); throw e; }));
+  if (!kept.has(slug)) kept.set(slug, (async () => { const r = await fetch(`data/${slug}.json`); if (!r.ok) throw new Error('missing'); const d = await r.json(), im = new Image(); if (d.nodes.some(n => n.img)) { im.src = `data/${slug}.webp`; try { await im.decode(); } catch { } } return { d, im }; })().catch(e => { kept.delete(slug); throw e; }));
   return kept.get(slug);
 }
 function adopt({ d, im }, w) {
@@ -96,18 +98,19 @@ function run(ms, step) { stop(); if (still || ms <= 0) { step(1); return Promise
 const camera = t => [(W/2-t.x)/t.k, (H/2-t.y)/t.k, W/t.k];
 function fly(to, ms) { const i = d3.interpolateZoom.rho(1.15)(camera(T), camera(to)), e = d3.easeCubicInOut; return run(ms ?? clamp(i.duration*.75, 450, 1400), v => { const [x, y, w] = i(e(v)), k = W/w; setT(v >= 1 ? to : d3.zoomIdentity.translate(W/2-x*k, H/2-y*k).scale(k)); }); }
 function limits() { zoom.scaleExtent(scene === 'world' ? [.7, 1.15*(d3.max(world, w => w.geo ? fitKof(w)/w.s : 0) || 50)] : [fitK*.3, fitK*9]); }
-const setHash = (s, now) => { if (location.hash !== s) { if (now) location.replace(s); else location.hash = s; } };
+const address = (s, who) => ROOT ? ROOT+(s || '')+(who ? '/'+who : '') : '#'+(s || 'all-shows')+(who ? '--'+who : '');
+const setPlace = (s, who, now) => { const to = address(s, who); if (CARD || new URL(to, location.href).href === location.href) return; if (ROOT) history[now ? 'replaceState' : 'pushState'](null, '', to); else if (now) location.replace(to); else location.hash = to; };
 
 async function goWorld(now) {
-  const my = ++job; setHash('#all-shows', now); sheet(false);
+  const my = ++job; setPlace('', '', now); sheet(false);
   if (scene === 'orbit') { landA = 1; ringA = 0; rings = null; N.forEach((n, i) => Object.assign(n, { x: cur.geo.P[i].x, y: cur.geo.P[i].y, q: cur.geo.P[i].q })); setT(showFit(cur)); }
   if (scene !== 'world') { const t = toWorld(T, cur); scene = 'world'; limits(); setT(t); }
-  sel = grp = hover = over = null; chrome(); panel(); fillWorld();
+  sel = grp = hover = over = null; chrome(); panel(); lost = false; fillWorld();
   if (now) setT(d3.zoomIdentity); else await fly(d3.zoomIdentity); if (my === job) { cur = null; D = null; chrome(); draw(); }
 }
 async function openShow(slug, who, now) {
   const my = ++job, w = world.find(s => s.slug === slug); if (!w) return goWorld(now);
-  setHash('#'+slug+(who ? '--'+who : ''), now); const got = fetchShow(slug); got.catch(() => { }); sel = grp = hover = over = null; sheet(false);
+  setPlace(slug, who, now); const got = fetchShow(slug); got.catch(() => { }); sel = grp = hover = over = null; sheet(false);
   if (!now) {
     if (scene === 'orbit') { landA = 1; ringA = 0; rings = null; setT(showFit(cur)); }
     if (scene !== 'world') { const t = toWorld(T, cur); scene = 'world'; limits(); setT(t); }
@@ -116,7 +119,7 @@ async function openShow(slug, who, now) {
   }
   let data; try { data = await got; } catch { if (my === job) { body.replaceChildren(h('h2', { textContent: w.title }), h('p', { textContent: 'This map could not be loaded. Check your connection and try again.' })); } return; } if (my !== job) return;
   adopt(data, w); scene = 'map'; landA = 1; ringA = 0; const t = showFit(w); fitK = t.k; limits(); setT(t);
-  const i = who ? N.findIndex(n => n.id === who) : -1; if (i >= 0) { faceA = 1; return person(i, now); } if (who) setHash('#'+slug, true);
+  const i = who ? N.findIndex(n => n.id === who) : -1; if (i >= 0) { faceA = 1; return person(i, now); } if (who) setPlace(slug, '', true);
   chrome(); panel(); faceA = now ? 1 : 0; if (!now) run(260, v => { faceA = v; draw(); });
 }
 
@@ -131,11 +134,11 @@ async function morph(P, to, orbit, now) {
   }); limits();
 }
 function person(i, now) {
-  if (i === sel) return; ++job; sel = i; grp = hover = null; scene = 'orbit'; setHash(`#${D.slug}--${N[i].id}`, now); sheet(false); chrome(); panel();
+  if (i === sel) return; ++job; sel = i; grp = hover = null; scene = 'orbit'; setPlace(D.slug, N[i].id, now); sheet(false); chrome(); panel();
   const o = orbit(i); rings = o.rings; return morph(o.P, Geo.fit(o, box), true, now);
 }
 async function backToMap() {
-  const was = sel, my = ++job; sel = grp = hover = null; scene = 'map'; setHash('#'+D.slug); sheet(false); chrome(); panel();
+  const was = sel, my = ++job; sel = grp = hover = null; scene = 'map'; setPlace(D.slug); sheet(false); chrome(); panel();
   await morph(cur.geo.P, showFit(cur), false); if (my !== job || was == null || still) return;
   ping = { i: was, t: 0 }; await run(1400, v => { ping = { i: was, t: v }; draw(); }); ping = null; draw();    // show where they live
 }
@@ -170,6 +173,8 @@ let queued = false; const draw = () => { if (!queued) { queued = true; requestAn
 const px = (x, y) => { const d = devicePixelRatio || 1; ctx.setTransform(d, 0, 0, d, 0, 0); };
 const local = (ox, oy, k) => { const d = devicePixelRatio || 1; ctx.setTransform(d*k, 0, 0, d*k, d*ox, d*oy); };
 const disc = (x, y, r, c) => { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = c; ctx.fill(); };
+
+const letters = (x, y, r, g, name) => { disc(x, y, r, C.coast[g]); Geo.plainFont(ctx, r*.8, 750); ctx.fillStyle = C.bg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(initials(name), x, y+r*.05); };      // nobody's picture: initials
 
 function graticule(t) {                                           // faint map grid: it moves with the sea, so panning and flying read as travel
   px(); ctx.strokeStyle = C.ink; ctx.lineWidth = 1; const e = Math.log2(170/t.k), step = 2**Math.floor(e), f = e-Math.floor(e);
@@ -216,7 +221,7 @@ function paintWorld() {
     if (over === w && !timer) { local(s.x, s.y, s.k); ctx.globalAlpha = .9; ctx.lineWidth = 3.5/s.k; ctx.strokeStyle = C.name; ctx.lineJoin = 'round'; ctx.stroke(w.land.all); }
     px(); const P = w.geo.P, r1 = P[1] ? P[1].q*s.k : 0; if (r1 > 6) crew(w);
     if (!small) P.forEach((p, i) => { const r = p.q*s.k; if (i && !(w.top[i] && r > 7) && r > 1.1) { ctx.globalAlpha = a*.8; disc(s.applyX(p.x), s.applyY(p.y), clamp(r*.6, 1.2, 6), C.small[p.g]); } });
-    for (let i = 4; i >= 0; i--) { const f = w.top[i] || (i ? null : leads[wi]), p = P[i]; if (!f || i && p.q*s.k <= 7) continue; const x = s.applyX(p.x), y = s.applyY(p.y), r = i ? p.q*s.k : Math.max(p.q*s.k, clamp(w.cell.w*t.k*.13, 7, 13)); ctx.globalAlpha = a; disc(x, y, r+Math.max(1.5, r*.09), C.halo[p.g]); ctx.drawImage(f, x-r, y-r, 2*r, 2*r); }
+    for (let i = 4; i >= 0; i--) { const f = w.top[i] || (i ? null : leads[wi]), p = P[i]; if (!f && (i || w.m[0][4]) || i && p.q*s.k <= 7) continue; const x = s.applyX(p.x), y = s.applyY(p.y), r = i ? p.q*s.k : Math.max(p.q*s.k, clamp(w.cell.w*t.k*.13, 7, 13)); ctx.globalAlpha = a; disc(x, y, r+Math.max(1.5, r*.09), C.halo[p.g]); if (f) ctx.drawImage(f, x-r, y-r, 2*r, 2*r); else letters(x, y, r, p.g, w.who[0]); }
     if (!small) countryNames(w, s, a);
     const ta = a*(1-clamp((s.k/fitKof(w)-.42)/.25, 0, 1)), room = w.cell.w*t.k*.97; if (ta <= 0 || room < 58) return;
     const type = narrow ? tight : f => Geo.groupFont(ctx, f); let f = narrow ? clamp(usual*.15, 14, 16) : clamp(usual*.115, 14, 20); type(f); const lines = wrap(w.title, room), wide = d3.max(lines, l => ctx.measureText(l).width); if (wide > room) { f *= room/wide; if (f < 10) return; type(f); }
@@ -240,7 +245,7 @@ function paintShow() {
     const n = N[i], [x, y, r] = at[i], lit = on(n), a = lit ? 1 : inOrbit ? .8 : .28; if (x < -80 || y < -80 || x > W+80 || y > H+80) continue;
     if (!big(n)) { ctx.globalAlpha = a; disc(x, y, clamp(r*.62, 3, 6)*(n.i === hover ? 1.5 : 1), inOrbit ? C.g[n.g] : C.small[n.g]); continue; }
     const b = Math.max(2, r*.085); ctx.globalAlpha = a*faceA; disc(x, y, r+b, i === sel ? C.name : landA > .5 ? C.halo[n.g] : C.g[n.g]);
-    if (faces[i]) ctx.drawImage(faces[i], x-r, y-r, 2*r, 2*r); else { disc(x, y, r, C.coast[n.g]); Geo.plainFont(ctx, r*.8, 750); ctx.fillStyle = C.bg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(initials(n.n), x, y+r*.05); }
+    if (faces[i]) ctx.drawImage(faces[i], x-r, y-r, 2*r, 2*r); else letters(x, y, r, n.g, n.n);
     if (i === hover) { ctx.lineWidth = 3; ctx.strokeStyle = C.name; ctx.beginPath(); ctx.arc(x, y, r+b+1.5, 0, 7); ctx.stroke(); }
   }
   if (ping) { const [x, y, r] = at[ping.i]; ctx.lineWidth = 3; ctx.strokeStyle = C.name; for (const s of [0, .5]) { const v = (ping.t*2+s)%1; ctx.globalAlpha = (1-v)*(1-ping.t); ctx.beginPath(); ctx.arc(x, y, r+6+v*46, 0, 7); ctx.stroke(); } }
@@ -256,7 +261,7 @@ function paintShow() {
   }
 }
 function paint() {
-  if (!W || !world.length) return; px(); ctx.globalAlpha = 1; ctx.fillStyle = C.sea; ctx.fillRect(0, 0, W, H);
+  if (!W || !world[0]?.cell) return; px(); ctx.globalAlpha = 1; ctx.fillStyle = C.sea; ctx.fillRect(0, 0, W, H);
   graticule(scene === 'world' || !cur?.s ? T : toWorld(T, cur)); if (scene === 'world') paintWorld(); else if (N.length) paintShow(); ctx.globalAlpha = 1;
 }
 
@@ -264,7 +269,7 @@ function paint() {
 const initials = n => (n.replace(/^(The|Mr\.?|Mrs\.?|Dr\.?) /, '').replace(/["“”]/g, '').match(/(?<!\S)[^a-z\s]\S*/g) || [n]).slice(0, 2).map(w => w[0]).join('');
 const pos = (i, n) => n > 1 ? i/(n-1)*100 : 0;
 const face = i => { const n = N[i]; return h('span', { className: 'face', attr: { 'aria-hidden': true }, css: { '--c': `var(--g${n.g})`, ...(n.img ? { 'background-image': `url("data/${D.slug}.webp")`, 'background-size': `1000% ${D.rows*100}%`, 'background-position': `${pos(i%10, 10)}% ${pos(i/10|0, D.rows)}%` } : {}) } }, n.img ? null : initials(n.n)); };
-const smallFace = (w, i) => h('span', { className: 'face', attr: { 'aria-hidden': true }, css: { '--c': `var(--g${w.m[i][3]})`, 'background-image': `url("data/${w.slug}.s.webp")`, 'background-size': '500% 100%', 'background-position': `${pos(i, 5)}% 0` } });
+const smallFace = (w, i) => !w.m[i][4] ? h('span', { className: 'face', attr: { 'aria-hidden': true }, css: { '--c': `var(--g${w.m[i][3]})` } }, initials(w.who[i])) : h('span', { className: 'face', attr: { 'aria-hidden': true }, css: { '--c': `var(--g${w.m[i][3]})`, 'background-image': `url("data/${w.slug}.s.webp")`, 'background-size': '500% 100%', 'background-position': `${pos(i, 5)}% 0` } });
 // Hovering a row previews it on the map, but only once the mouse really moves: a new panel sliding in under a resting mouse is not a hover.
 let mouse = [0, 0], moved = false; addEventListener('pointermove', e => { moved = e.clientX !== mouse[0] || e.clientY !== mouse[1]; mouse = [e.clientX, e.clientY]; }, true);
 const preview = (b, on, off) => { b.onpointermove = () => { if (moved) on(); }; b.onfocus = () => { if (b.matches(':focus-visible')) on(); }; b.onpointerleave = b.onblur = off; return b; };
@@ -273,10 +278,19 @@ const scenes = () => D.source === 'scenes', together = e => scenes() ? `Share sc
 const presence = n => scenes() ? plural(n.e, 'episode') : `In ${plural(n.e, 'episode plot')}`;
 const link = (href, textContent) => h('a', { href, textContent });
 
+const credits = (text, part = '') => link((ROOT ? 'credits' : 'credits.html')+part, text);
+function share() {                                                // only where an address can be passed on
+  if (!ROOT) return null; const url = location.origin+address(D.slug, sel != null ? N[sel].id : ''), title = sel != null ? `${N[sel].n} in ${D.title}` : `${D.title}, the character map`, phone = navigator.share && matchMedia('(pointer: coarse)').matches;
+  const b = h('button', { className: 'tag share', textContent: phone ? 'Share' : 'Copy link', attr: { 'aria-live': 'polite' }, onclick: async () => {
+    if (phone) return navigator.share({ title, url }).catch(() => { });
+    try { await navigator.clipboard.writeText(url); b.textContent = 'Link copied'; } catch { b.textContent = 'Copy it from the address bar'; } setTimeout(() => { b.textContent = 'Copy link'; }, 2200);
+  } }); return b;
+}
+
 function panel() {
   body.scrollTop = 0; if (scene === 'world') return panelWorld(); if (sel != null) return panelPerson(N[sel]); if (grp != null) return panelGroup(grp);
   const seen = new Set(), duos = D.links.filter(([a, b, , e]) => e >= 5 && !seen.has(a) && !seen.has(b) && (seen.add(a), seen.add(b))).slice(0, 5);
-  body.replaceChildren(h('h2', { textContent: D.title }), h('p', { textContent: `${N.length} characters, ${plural(D.episodes, 'episode')}. The more ${scenes() ? 'scenes people share' : 'the plots put people together'}, the closer they live. Pick anyone.` }),
+  body.replaceChildren(h('h2', { textContent: D.title }), h('p', { textContent: `${N.length} characters, ${plural(D.episodes, 'episode')}. The more ${scenes() ? 'scenes people share' : 'the plots put people together'}, the closer they live. Pick anyone.` }), share(),
     h('h3', { textContent: 'Tightest pairs' }), ...duos.map(([a, b, , e]) => row(h('span', { className: 'stack' }, face(a), face(b)), `${N[a].k} & ${N[b].k}`, together(e), null, () => person(a), a)),
     h('h3', { textContent: 'Groups' }), ...D.groups.map((g, i) => { const m = N.filter(n => n.g === i); return row(h('span', { className: 'dot', css: { '--c': `var(--g${i})` } }), g, m.slice(0, 3).map(n => n.k).join(', '), String(m.length), () => group(i)); }),
     h('details', { css: { 'margin-top': '22px' } }, h('summary', { textContent: 'All characters' }), ...N.map(n => row(face(n.i), n.n, presence(n), null, () => person(n.i), n.i))),
@@ -285,28 +299,29 @@ function panel() {
       h('p', { textContent: 'Colours come from finding clusters in those ties, nudged by shared families, houses or teams.' }),
       h('p', { textContent: `A flat map can never fit every tie. Here, ${Math.round(D.fit*100)}% of characters have the person they are closest to among their six nearest neighbours. Open someone for the exact order.` }),
       D.check && h('p', { textContent: `This show has real scene records, so the plot method was tested against them: for ${Math.round(D.check.top3*100)}% of characters, the closest person according to the plots is in their true top three (by chance: ${Math.round(D.check.chance*100)}%).` }),
-      h('p', {}, scenes() ? 'Scenes: ' : 'Plots: ', scenes() ? link(D.scenes, 'scene records') : ['Wikipedia (', link('https://creativecommons.org/licenses/by-sa/4.0/', 'CC BY-SA'), '), ', ...D.pages.slice(0, 40).flatMap((t, i) => [i ? ', ' : '', link('https://en.wikipedia.org/wiki/'+encodeURIComponent(t.replace(/ /g, '_')), t)])], '. Episodes, credits and pictures: ', link(D.tvmaze, 'TVmaze'), ' (CC BY-SA)', D.kind === 'Anime' ? [' and ', link('https://anilist.co', 'AniList')] : null, '. Character art belongs to its owners.')));
+      h('p', {}, scenes() ? 'Scenes: ' : 'Plots: ', scenes() ? link(D.scenes, 'scene records') : ['Wikipedia (', link('https://creativecommons.org/licenses/by-sa/4.0/', 'CC BY-SA'), '), ', ...D.pages.slice(0, 40).flatMap((t, i) => [i ? ', ' : '', link('https://en.wikipedia.org/wiki/'+encodeURIComponent(t.replace(/ /g, '_')), t)])], '. Episodes, credits and pictures: ', link(D.tvmaze, 'TVmaze'), ' (CC BY-SA)', D.kind === 'Anime' ? [' and ', link('https://anilist.co', 'AniList')] : null, '. Pictures belong to their owners. ', credits('All credits, and how to have something removed', '#ask'))));
 }
 function panelWorld() {
-  const item = w => preview(row(h('span', { className: 'stack' }, [0, 1, 2, 3, 4].filter(i => w.m[i]?.[4]).slice(0, 3).map(i => smallFace(w, i))), w.title, plural(w.episodes, 'episode'), null, () => openShow(w.slug)), () => { if (over !== w) { over = w; draw(); } }, () => { over = null; draw(); });
+  const item = w => preview(row(h('span', { className: 'stack' }, (w.m.slice(0, 5).some(m => m[4]) ? [0, 1, 2, 3, 4].filter(i => w.m[i]?.[4]) : [0, 1, 2]).slice(0, 3).map(i => smallFace(w, i))), w.title, plural(w.episodes, 'episode'), null, () => openShow(w.slug)), () => { if (over !== w) { over = w; draw(); } }, () => { over = null; draw(); });
   const named = seas.filter(s => s.kind).sort((a, b) => SEAS.indexOf(a.kind)-SEAS.indexOf(b.kind)), head = {};
-  body.replaceChildren(h('h2', { textContent: 'Every show is an island' }), h('p', { textContent: `${plural(world.length, 'show')}. Open one to see who spends time with whom, or search for a character you like.` }),
+  body.replaceChildren(h('h2', { textContent: lost ? 'No map at that address' : 'Every show is an island' }), h('p', { textContent: `${plural(world.length, 'show')}. Open one to see who spends time with whom, or search for a character you like.` }),
     named.length ? h('div', { className: 'seas' }, named.map(s => h('button', { onclick: () => { const top = head[s.kind].offsetTop-body.offsetTop; toSea(s); if (box.w > 560) body.scrollTo({ top, behavior: still ? 'auto' : 'smooth' }); } }, s.kind, h('small', { textContent: s.n })))) : null,
-    ...(named.length ? named.flatMap(s => [head[s.kind] = h('h3', { textContent: s.kind }), h('div', { className: 'shows' }, world.filter(w => w.kind === s.kind).map(item))]) : [h('div', { className: 'shows' }, world.map(item))]));
+    ...(named.length ? named.flatMap(s => [head[s.kind] = h('h3', { textContent: s.kind }), h('div', { className: 'shows' }, world.filter(w => w.kind === s.kind).map(item))]) : [h('div', { className: 'shows' }, world.map(item))]),
+    h('p', { css: { 'margin-top': '22px' } }, credits('Credits, and how to have something removed')));
 }
 function panelGroup(g) {
   const m = N.filter(n => n.g === g); body.replaceChildren(h('h2', { textContent: D.groups[g] }), h('p', { textContent: `${plural(m.length, 'character')} in ${D.title} who are mostly together.` }), ...m.map(n => row(face(n.i), n.n, presence(n), null, () => person(n.i), n.i)));
 }
 function panelPerson(n) {
   const a = adj[n.i].slice(0, 9), mx = a[0].l.s, sm = Math.max(...n.s), best = a[0].l.best;
-  body.replaceChildren(h('div', { className: 'head' }, face(n.i), h('div', {}, h('h2', { textContent: n.n }), h('p', { textContent: `${presence(n)}${n.img === 2 ? '. Photo shows the actor.' : ''}` }), h('button', { className: 'tag', onclick: async () => { const g = n.g; await backToMap(); if (sel == null && scene === 'map') group(g); } }, h('span', { className: 'dot', css: { '--c': `var(--g${n.g})` } }), D.groups[n.g]))),
+  body.replaceChildren(h('div', { className: 'head' }, face(n.i), h('div', {}, h('h2', { textContent: n.n }), h('p', { textContent: `${presence(n)}${n.img === 2 ? '. Photo shows the actor.' : ''}` }), h('div', { className: 'tags' }, h('button', { className: 'tag', onclick: async () => { const g = n.g; await backToMap(); if (sel == null && scene === 'map') group(g); } }, h('span', { className: 'dot', css: { '--c': `var(--g${n.g})` } }), D.groups[n.g]), share()))),
     h('h3', { textContent: 'Closest to' }), ...a.map(({ o, l }) => row(face(o), N[o].n, h('span', {}, h('small', { textContent: together(l.e) }), h('div', { className: 'bar', css: { width: Math.max(4, l.s/mx*100)+'%', background: `var(--g${N[o].g})` } })), null, () => person(o), o)),
     best.length ? h('h3', { textContent: `Most time with ${N[a[0].o].k}` }) : null, ...best.map(t => h('p', { textContent: t, css: { margin: '0 0 4px' } })),
     h('h3', { textContent: D.span[0].startsWith('S') ? 'Episodes per season' : 'Episodes per year' }), h('div', { className: 'seasons', css: { '--c': `var(--g${n.g})` } }, n.s.map(v => h('i', { css: { height: (sm ? v/sm*100 : 0)+'%' }, title: plural(v, 'episode') }))), h('div', { className: 'ends' }, h('span', { textContent: D.span[0] }), h('span', { textContent: D.span[1] })));
 }
 function chrome() {                                               // the one Back button always says where it goes
   const b = $('#back'), to = sel != null ? `${D.title} map` : grp != null ? `Whole ${D.title} map` : scene !== 'world' ? 'All shows' : null;
-  b.hidden = !to; b.replaceChildren(h('i', { textContent: '←', attr: { 'aria-hidden': true } }), h('span', { textContent: to || '' })); $('#tip').hidden = true; document.title = sel != null ? `${N[sel].n} · Cast Atlas` : scene === 'world' && !cur ? 'Cast Atlas' : `${(cur || D).title} · Cast Atlas`;
+  b.hidden = !to; b.replaceChildren(h('i', { textContent: '←', attr: { 'aria-hidden': true } }), h('span', { textContent: to || '' })); $('#tip').hidden = true; document.title = sel != null ? `${N[sel].n} in ${D.title} · Cast Atlas` : scene === 'world' && !cur ? 'Cast Atlas' : `${(cur || D).title} character map · Cast Atlas`;
 }
 
 // phone: the panel is a sheet you can tap or drag open
@@ -372,8 +387,8 @@ async function build(q) {                                         // only where 
 
 // ---------- start ----------
 function measure() {
-  const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1; W = r.width; H = r.height; cv.width = W*d; cv.height = H*d;
-  box = W <= 820 ? { x: 8, y: 66, w: W-16, h: H-66-168-6 } : { x: 392, y: 16, w: W-392-74, h: H-32 };
+  const r = CARD || cv.getBoundingClientRect(), d = devicePixelRatio || 1; W = r.width; H = r.height; cv.width = W*d; cv.height = H*d;
+  box = CARD ? CARD.box : W <= 820 ? { x: 8, y: 66, w: W-16, h: H-66-168-6 } : { x: 392, y: 16, w: W-392-74, h: H-32 };
 }
 let later; function resized() {
   const w0 = box.w, h0 = box.h; measure(); if (!world.length) return; draw(); clearTimeout(later);
@@ -384,12 +399,15 @@ let later; function resized() {
 d3.select(cv).call(zoom).on('dblclick.zoom', null); const watch = new ResizeObserver(resized); watch.observe(cv);
 const retheme = () => { colours(); for (const w of world) w.pic = null; draw(); }; matchMedia('(prefers-color-scheme: dark)').addEventListener('change', retheme); const themes = new MutationObserver(retheme); themes.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 function route(now) {
-  const [s, who] = location.hash.slice(1).split('--'), w = world.find(w => w.slug === s); if (!w) { if (scene !== 'world' || now || cur) goWorld(now); return; }
+  const at = [location.hash.slice(1).split('--')]; if (ROOT) at.push(location.pathname.slice(ROOT.length).split('/'));      // old # links work everywhere
+  const [s, who] = at.find(([s]) => world.some(w => w.slug === s)) || [], w = world.find(w => w.slug === s); lost = !w && ROOT && location.pathname !== ROOT; if (!w) { if (scene !== 'world' || now || cur) goWorld(now); return; }
   if (now || cur !== w) return openShow(s, who, now); if (scene === 'world') return; const i = who ? N.findIndex(n => n.id === who) : -1; if (i >= 0) person(i); else if (sel != null) backToMap();
 }
-addEventListener('hashchange', () => route(false));
+addEventListener(ROOT ? 'popstate' : 'hashchange', () => route(false));
+$('#brand').href = address(); $('#brand').onclick = e => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); goWorld(); };
 (async () => {
   colours(); measure(); await Promise.all([loadIndex(), Promise.race([Promise.all([document.fonts.load('850 20px Archivo'), document.fonts.load('650 16px Archivo')]), new Promise(r => setTimeout(r, 1800))]).catch(() => { })]);
-  placeWorld(); limits(); route(true); fetch('api/ping').then(async r => { server = r.ok && await r.text() === 'cast-atlas'; }).catch(() => { });
+  placeWorld(); limits(); if (CARD) return CARD.start({ cv, ctx, C, open: (slug, who) => openShow(slug, who, true), paint, wrap, show: () => D, person: () => N[sel], faces: () => faces,
+    home: async () => { while (!leads.length) await new Promise(r => setTimeout(r, 50)); await goWorld(true); measure(); placeWorld(); world.forEach(w => shape(w, false)); paint(); return world.length; } }); route(true); if (!ROOT) fetch('api/ping').then(async r => { server = r.ok && await r.text() === 'cast-atlas'; }).catch(() => { });
 })().catch(() => body.replaceChildren(h('p', { textContent: 'The atlas could not be loaded. Check your connection and reload the page.' })));
 }

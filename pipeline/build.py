@@ -11,6 +11,7 @@ CACHE, OUT = ROOT/'cache', ROOT/'site'/'data'
 S = requests.Session(); S.headers['User-Agent'] = 'cast-atlas/0.1 (character map prototype)'
 
 # The library. A show can say which TVmaze entry it is, what Wikipedia calls it (article), where else its cast is listed (cast), or that it ran under several titles (shows).
+# faces: who is shown as initials, [] for everyone; pipeline/faces.py sets it.
 SHOWS = json.loads((ROOT/'pipeline'/'shows.json').read_text()); HINTS = {k.lower(): v for k, v in SHOWS.items()}; NAMES = {k.lower(): k for k in SHOWS}
 
 def turn(name, gap):
@@ -455,6 +456,15 @@ def credits(meta, shows, title, log):
                     if not d['pageInfo']['hasNextPage']: break
     return pics, actor, who
 
+def shown(k):
+    """A name the way the map writes it."""
+    return re.sub(r'\s*\((?!.*\bJr).*?\)$|^(Off|Det|Ofc|Pvt|Cpl)\. ', '', k)
+
+def NOFACE(sl):
+    """Whose picture must not be shown: someone asked for that."""
+    l = next((v['faces'] for k, v in SHOWS.items() if slug(k) == sl and 'faces' in v), None)
+    return lambda n: l is not None and (not l or shown(n) in l)
+
 def avatars(ch, ids, sl, pics, log):
     from PIL import Image
     pics, actor = pics; own = set(pics); pics = {**actor, **pics}
@@ -474,8 +484,9 @@ def avatars(ch, ids, sl, pics, log):
         c = [n for n in dict.fromkeys(c) if len(ntok(n)) > 1 or mine[ntok(n)[0]] == 1]
         if len(c) == 1: return c[0]
         m = difflib.get_close_matches(norm(k), list(exact), 1, .9); return exact[m[0]] if m else None                              # "Greene" / "Green"
+    off = NOFACE(sl)
     def one(k):
-        n = find(k)
+        n = None if off(k) else find(k)
         if not n: return None
         try:
             im = Image.open(io.BytesIO(get(pics[n], binary=True))).convert('RGBA'); bg = Image.new('RGBA', im.size, '#e9e6df'); bg.alpha_composite(im); im = bg.convert('RGB')
@@ -533,7 +544,7 @@ def build(name, cap=80, log=functools.partial(print, flush=True)):
     seasons = sorted({e['s'] for e in eps}); ix = {k: i for i, k in enumerate(ids)}; nodes = []
     for i, k in enumerate(ids):
         cnt = collections.Counter(eps[j]['s'] for j in ch[k]['eps'])
-        nodes.append(dict(n=re.sub(r'\s*\((?!.*\bJr).*?\)$|^(Off|Det|Ofc|Pvt|Cpl)\. ', '', k), k=short_name(k, ch), g=ci[k], r=round(float(R[i]), 1), e=len(ch[k]['eps']), w=round(solo[k]), img=has[i], s=[cnt[s] for s in seasons], p=[round(float(v), 1) for v in pos[i]]))
+        nodes.append(dict(n=shown(k), k=short_name(k, ch), g=ci[k], r=round(float(R[i]), 1), e=len(ch[k]['eps']), w=round(solo[k]), img=has[i], s=[cnt[s] for s in seasons], p=[round(float(v), 1) for v in pos[i]]))
     who = {}                                                     # two Walters: the bigger part keeps the short name, if the other has a longer one
     for n in nodes:
         k = next((c for c in (n['k'], n['n']) if c not in who), None)
@@ -573,6 +584,7 @@ def index():
         f = OUT/f"{s['slug']}.s.webp"
         if f.exists(): sheet.paste(Image.open(f).convert('RGB').crop((0, 0, 96, 96)).resize((64, 64), Image.LANCZOS), (i%16*64, i//16*64))
     t = OUT/f'.leads.{time.time_ns()}'; sheet.save(t, 'WEBP', quality=78, method=4); t.replace(OUT/'leads.webp')
+    import share; put(OUT.parent/'credits.html', share.credits(share.shows()))
     put(OUT/'index.json', '[\n'+',\n'.join(json.dumps(s, ensure_ascii=False, separators=(',', ':')) for s in L)+'\n]')
 
 if __name__ == '__main__':
