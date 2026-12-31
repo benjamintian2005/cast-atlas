@@ -2,7 +2,9 @@
 
 **https://cast-atlas.vercel.app**
 
-Maps of who shares scenes with whom in a TV show. Close together = often in scenes together. Colour = group.
+Maps of who belongs with whom in a TV show, worked out from episode plots. Close together = often named together in the plots, compared with how much each is around. Colour = group.
+
+This is not screen time. Only Friends and Game of Thrones use records of real scenes; the other maps show who the people writing the plots put together.
 
 ## Use it
 
@@ -16,7 +18,7 @@ Search any show. If there is no map yet, press "Build a map" (only with serve.py
     python3 pipeline/build.py "Seinfeld"                           # one show
     python3 pipeline/library.py                                    # every show in pipeline/shows.json that has no map yet
     python3 pipeline/library.py --again --only "Lost" "House"      # draw these again
-    python3 pipeline/check.py                                      # checks every map, also against the pairs fans expect (known.json)
+    python3 pipeline/check.py                                      # checks every map, also against pairs that should be close (known.json)
 
 `shows.json` is the library. Most shows need no hints. The ones that do list a TVmaze id, a Wikipedia article, a title for AniList (`ani`), extra character pages,
 names that are one person (`same`; listed under `""`, a name is nobody), a word that always means one person (`words`),
@@ -68,13 +70,31 @@ Pictures that were already on GitHub stay in its history.
 ## How it works
 
 1. TVmaze lists the episodes and credits. When shows share a name, the one with most episodes wins.
-2. Wikipedia has a plot for nearly every episode. Character names come from its character pages, the credits and, for anime, AniList.
+2. The text is Wikipedia's plot plus TVmaze's own summary of the same episode, one after the other. What both tell counts twice. Of all words, 87% are Wikipedia's,
+   but some shows lean on TVmaze: all of Downton Abbey, most of Sex and the City, JoJo's Bizarre Adventure, Tokyo Ghoul, Phineas and Ferb and The O.C.
+   Character names come from Wikipedia's character pages, the credits and, for anime, AniList. About a third of the shows also need name rules written by hand in `shows.json`.
 3. Two people named in the same sentence get points, the next sentence a bit less. A credited guest is tied to the people that plot is about.
    Points are divided by how much each is around overall, and ties that only span a few episodes count for less.
 4. Groups come from Louvain clustering, nudged by which heading people are listed under (a family, a crew).
    Labels about identity (religion, ethnicity, orientation, health) are never used.
 5. Several map placements are tried per show; the one that best keeps close people close is used.
 6. Friends and Game of Thrones use real scene records instead, which also test the plot method.
+
+## How far to trust it
+
+Against real scenes, for everyone found by both methods:
+
+| | closest person by plots is in the true top 3 | is exactly the closest | always guessing the lead (top 3 / exactly) |
+|---|---|---|---|
+| Friends (63 people) | 92% | 76% | 62% / 16% |
+| Game of Thrones (67 people) | 85% | 69% | 16% / 3% |
+
+The other shows have no scene records to test against. What can be tested there is whether a map agrees with itself: work out the ties from every other episode, then from
+the rest. Someone's closest person in one half is in their top 3 in the other half 74% of the time, for the 7,561 people with enough text in both (always guessing the biggest character: 52%). That is 88% for people
+named 60 times or more and 61% for those named fewer than 10 times. It is lowest for One-Punch Man (27%) and Teen Titans (36%). This shows how steady a map is, not that it is right.
+
+`known.json` is a safety net against broken maps, not proof. Its 647 pairs were picked by hand and used while tuning, 644 are close,
+and 535 would be even if everyone's closest five were simply the five biggest characters.
 
 Wikipedia allows an anonymous tool 10 requests a minute, so a new show takes one to a few minutes. Everything is cached.
 
@@ -84,11 +104,14 @@ Wikipedia allows an anonymous tool 10 requests a minute, so a new show takes one
 ## Known limits
 
 - Plots name leads more than background characters, so small parts are less certain.
-- "Episode plots" counts how often someone is named or credited, which is fewer than the episodes they appear in.
+- "Named or credited in 8 episodes" counts the episodes whose plot names someone or that credit them as a guest, which is fewer than the episodes they appear in.
+- "Both named or credited in 8 episodes" does not mean together in all 8. For three ties in four, the plots put the two together (same or next sentence) in fewer.
+- One character in five is named or credited in three episodes or fewer. Their place on the map is a guess from little text.
+- Distances on the map are approximate: groups are pulled apart to be readable.
 - About one character in twenty has no picture in these sources and shows initials: mostly one-off cartoon characters, and guests whose actor has no free photo.
 
 ## Credits
 
-Plots: Wikipedia, CC BY-SA 4.0; each map lists the pages it was built from. Episodes, credits, pictures: TVmaze, CC BY-SA.
+Plots: Wikipedia, CC BY-SA 4.0; each map lists the pages it was built from. Episodes, plot summaries, credits, pictures: TVmaze, CC BY-SA.
 Anime characters: AniList. Scenes: tidytuesday (Friends) and Jeffrey Lancaster (Game of Thrones).
 Character art belongs to its owners.

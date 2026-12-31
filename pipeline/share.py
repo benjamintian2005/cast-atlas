@@ -107,7 +107,7 @@ def show_text(d):
     return f"{count(len(N), 'character')} from {count(d['episodes'], 'episode')}, placed by who spends time together. Closest pair: {N[a]['k']} and {N[b]['k']}."
 def person_text(d, i):
     n = d['nodes'][i]; near = [d['nodes'][j]['n'] for _, j in d['near'][i][:3]]
-    return f"Closest to {both(near)}. "+(f"In {count(n['e'], 'episode')} of {d['title']}." if d['source'] == 'scenes' else f"Part of {count(n['e'], 'episode plot')} of {d['title']}.")
+    return f"Closest to {both(near)}. "+(f"In {count(n['e'], 'episode')} of {d['title']}." if d['source'] == 'scenes' else f"Named or credited in {count(n['e'], 'episode')} of {d['title']}.")
 
 def pages(L, address, out, unlisted):
     root = urllib.parse.urlparse(address).path or '/'; shell = (SITE/'index.html').read_text()
@@ -162,7 +162,7 @@ details{{font-size:15px;color:var(--dim)}}details a{{margin:0}}summary{{cursor:p
 <body><header><a class="home" href="./">← Cast Atlas</a><h1>Credits</h1></header>
 <main><h2>Where it all comes from</h2>
 <dl><dt>Plots and names</dt><dd><a href="https://en.wikipedia.org">Wikipedia</a> and the people who write it, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. The maps count who is named together in each episode’s plot. The plots themselves are not copied here.</dd>
-<dt>Episodes, casts and most pictures</dt><dd><a href="https://www.tvmaze.com">TVmaze</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.</dd>
+<dt>Episodes, plot summaries, casts and most pictures</dt><dd><a href="https://www.tvmaze.com">TVmaze</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.</dd>
 <dt>Anime names and pictures</dt><dd><a href="https://anilist.co">AniList</a>.</dd>
 {photos}<dt>Scene records</dt><dd><a href="https://github.com/rfordatascience/tidytuesday/tree/master/data/2020/2020-09-08">tidytuesday</a> for Friends, <a href="https://github.com/jeffreylancaster/game-of-thrones">Jeffrey Lancaster</a> for Game of Thrones.</dd>
 <dt>Drawing</dt><dd><a href="https://d3js.org">D3</a>, and the typeface <a href="https://fonts.google.com/specimen/Archivo">Archivo</a> by Omnibus-Type.</dd></dl>
