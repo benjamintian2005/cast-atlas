@@ -367,7 +367,7 @@ def short_name(k, ch):
         if the and full == 'The '+l: return full
         if l.lower() in TITLE:                                   # the Governor, but President Bartlet
             if not the or any(m > .15*most and set(re.findall(r'\w+', z)) < t and bare(z)[-1].lower() not in TITLE for z, m in lab.items()): continue
-            return 'The '+l
+            return 'The '+l[0].upper()+l[1:]
         w = re.findall(r'\w+', l)
         if n >= 3 and l[:1].isupper() and len(l) < len(full) and len(l) > 2 and set(w) < t and l.lower() not in STOP and not re.search(r"(['’]s|,)$", l): return l
     first = full.split()[0].rstrip(',')
