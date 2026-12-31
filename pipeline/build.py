@@ -100,7 +100,7 @@ def forms(n):
 def people(W, eps, shows, credits, log):
     """Who is in this show: names from Wikipedia's character pages, TVmaze credits and AniList, merged, then looked up in the plots."""
     import difflib
-    hint = {a: b for _, sh, _ in shows for b, l in HINTS.get(sh.lower(), {}).get('same', {}).items() for a in l}; merge = hint; force = {w: k for _, sh, _ in shows for w, k in HINTS.get(sh.lower(), {}).get('words', {}).items()}
+    hint = {a: b for _, sh, _ in shows for b, l in HINTS.get(sh.lower(), {}).get('same', {}).items() for a in l}; merge = hint; force = {w: k for _, sh, _ in shows for w, k in HINTS.get(sh.lower(), {}).get('words', {}).items()}; skip = [z for _, sh, _ in shows for z in HINTS.get(sh.lower(), {}).get('skip', [])]      # words in the plots that are nobody: Camp Jaha, or the actors in brackets
     ch, toks = {}, {}; billed = [frozenset(ntok(n)) for n in {*credits['main'], *credits['anime'], *(n for v in credits['guest'].values() for n in v)}]
     paid = collections.Counter(n for v in credits['guest'].values() for n in v); star = {z for n in credits['main'] for z in (n, n.split(' / ')[0], n.split(', ')[0])}
     known = lambda n: (lambda t: bool(t) and any(t == s or min(len(t), len(s)) > 1 and (t < s or s < t) for s in billed) or len(star) < 60 and any(set(ntok(s)) < t for s in star))(set(ntok(n)))
@@ -146,6 +146,8 @@ def people(W, eps, shows, credits, log):
         k = add(n, cats, lead, n in listed)
         if k and i is not None: ch[k]['eps'].add(i); ch[k]['paid'].add(i); eps[i]['cast'].add(k)
         if k: ch[k]['alt'] |= {a for a in credits['alias'].get(n, []) if ' no ' not in a}
+    for n in merge.values():                                     # nobody credits Chopper, but the plots are full of him
+        if n and n not in ch: add(n, (), .1)
     # words each person may be called by, and who owns a shared one
     said = collections.Counter(w for e in eps for w in re.findall(r"(?<![\w.])[A-Z][a-z]+\b", e['x']))
     own = collections.defaultdict(dict)
@@ -192,6 +194,7 @@ def people(W, eps, shows, credits, log):
     own = collections.defaultdict(dict, {a: v for a, v in own.items() if v and a}); rx = re.compile(r'(?<!\w)('+'|'.join(re.escape(a) for a in sorted(own, key=len, reverse=True))+r')(?!\w|[\'’]t\b)'); hits, where = collections.Counter(), collections.defaultdict(set)
     for i, e in enumerate(eps):
         e['x'] = re.sub(r'(?:special )?guest (?:star|voice|appearance)s?\b.*', '', LINK.sub(lambda m: m[2] or m[1], wikipedia.tidy(e['x'])), flags=re.I)
+        for z in skip: e['x'] = re.sub(z, ' ', e['x'])
         for a in rx.findall(e['x']): hits[a] += 1; where[a].add(i)
     low = collections.Counter(w for e in eps for w in re.findall(r'\b[a-z]{3,}\b', e['x'])); called = {}
     text = ' '.join(e['x'] for e in eps); mid = collections.Counter(re.findall(r'(?<=[a-z,;] )[A-Z][a-z]*\b', text)); weight = {k: 200*c['lead']+3*len(c['eps'])+5*sum(hits[a] for a in {k, *c['names']} if ' ' in a) for k, c in ch.items()}
@@ -577,7 +580,7 @@ def build(name, cap=80, log=functools.partial(print, flush=True)):
         p = tuple(sorted((a, b))); be = [eps[j] for j, _ in E[p].most_common(3)]
         links.append([ix[a], ix[b], max(.001, round(d['s']/top, 3)), len(E[p]) if source == 'scenes' else len(ch[a]['eps'] & ch[b]['eps']), [f"{x['lab']} {x['t']}" for x in be]])
     mod = nx.community.modularity(G, comm, weight='s')
-    kind = 'Anime' if meta.get('type') == 'Animation' and meta.get('language') == 'Japanese' else 'Animation' if meta.get('type') == 'Animation' else 'Comedy' if 'Comedy' in meta.get('genres', []) else 'Drama'
+    kind = hint.get('kind') or ('Anime' if meta.get('type') == 'Animation' and meta.get('language') == 'Japanese' else 'Animation' if meta.get('type') == 'Animation' else 'Comedy' if 'Comedy' in meta.get('genres', []) else 'Drama')
     out = dict(title=title, slug=sl, kind=kind, pages=pages, tvmaze=meta['url'], scenes=SCENES.get(sl), source=source, check=check, fit=fit, span=[min(eps, key=lambda e: e['s'])['sn'], max(eps, key=lambda e: e['s'])['sn']], photos=photos, episodes=told, listed=listed, seasons=len(seasons), modularity=round(mod, 3), groups=[group_name(m, {k: ch[k] for k in ids}, G) for m in comm], nodes=nodes, links=links)
     put(OUT/f'{sl}.json', json.dumps(out, ensure_ascii=False, separators=(',', ':')))
     if not os.environ.get('CAST_ATLAS_BATCH'): index()           # library.py does it once, at the end

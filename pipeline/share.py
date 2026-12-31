@@ -3,10 +3,11 @@
 
 site/ works anywhere, with one page for everything. Here every show and every character gets an address, a title, a text and a preview picture
 of their own, because whatever makes a preview of a link never runs the map itself. Look at the result with  python3 serve.py dist"""
-import argparse, hashlib, html, http.server, json, os, pathlib, re, shutil, subprocess, sys, tempfile, threading, time, unicodedata, urllib.parse
+import argparse, hashlib, html, http.server, io, json, os, pathlib, re, shutil, subprocess, sys, tempfile, threading, time, unicodedata, urllib.parse
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent; SITE, DIST, KEPT = ROOT/'site', ROOT/'dist', ROOT/'cache'/'cards'
 REPO = 'https://github.com/benjamintian2005/cast-atlas'
+QUALITY = 40                                                     # of the preview pictures; they take up the most room, and free hosting stops at 100 MB
 LEADS = 3                                                        # characters per show with a preview picture of their own; the rest use their show's
 SEAS = ['Comedy', 'Drama', 'Animation', 'Anime']
 esc = lambda s: html.escape(str(s), quote=True)
@@ -31,6 +32,11 @@ def shows():
     return L
 
 # ---------- preview pictures ----------
+def small(png):
+    """The drawing as a small JPEG. Every site that shows link previews can read one, and most of them squeeze it again anyway."""
+    from PIL import Image
+    f = io.BytesIO(); Image.open(io.BytesIO(png)).convert('RGB').save(f, 'JPEG', quality=QUALITY, optimize=True, progressive=True); return f.getvalue()
+
 def chrome():
     for c in [os.environ.get('CHROME', ''), '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', 'google-chrome', 'chromium', 'chromium-browser']:
         if c and shutil.which(c): return shutil.which(c)
@@ -39,7 +45,7 @@ def chrome():
 def cards(L, lanes):
     """Draws what changed since last time, in a few browsers side by side."""
     KEPT.mkdir(parents=True, exist_ok=True); made = KEPT/'made.json'; old = json.loads(made.read_text()) if made.exists() else {}
-    code = b''.join(p.read_bytes() for p in [SITE/'app.js', SITE/'geo.js', SITE/'style.css', ROOT/'pipeline'/'card.js']); now, jobs = {}, []
+    code = b''.join(p.read_bytes() for p in [SITE/'app.js', SITE/'geo.js', SITE/'style.css', ROOT/'pipeline'/'card.js'])+b'%d' % QUALITY; now, jobs = {}, []
     for d in L:
         sheet = SITE/'data'/f"{d['slug']}.webp"; now[d['slug']] = hashlib.sha1(code+(SITE/'data'/f"{d['slug']}.json").read_bytes()+(sheet.read_bytes() if sheet.exists() else b'')).hexdigest()
         want = [[d['slug'], d['slug'], '']]+[[f"{d['slug']}/{i}", d['slug'], i] for i in d['ids'][:LEADS]]
@@ -60,7 +66,7 @@ def cards(L, lanes):
             self.path = '/'+p[2]; super().do_GET()
         def do_POST(self):
             nonlocal left
-            b = self.rfile.read(int(self.headers.get('Content-Length', 0))); u = urllib.parse.urlparse(self.path); what = u.path.split('/')[-1]
+            b = self.rfile.read(int(self.headers.get('Content-Length', 0))); u = urllib.parse.urlparse(self.path); what = u.path.split('/')[-1]; b = small(b) if what == 'save' else b
             with lock:
                 if what == 'save':
                     n = urllib.parse.parse_qs(u.query)['name'][0]; f = KEPT/f'{n}.jpg'; f.parent.mkdir(exist_ok=True); f.write_bytes(b); got.add(n)

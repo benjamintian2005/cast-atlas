@@ -28,7 +28,7 @@ def verdict(d):
     return ''
 
 def draw(name):
-    p = subprocess.run([sys.executable, str(build.ROOT/'pipeline'/'build.py'), '--', name], capture_output=True, text=True, env={**os.environ, 'OMP_NUM_THREADS': '2', 'CAST_ATLAS_BATCH': '1'})
+    p = subprocess.run([sys.executable, str(build.ROOT/'pipeline'/'build.py'), '--', name], capture_output=True, text=True, env={**os.environ, 'OMP_NUM_THREADS': '2', 'PYTHONHASHSEED': '0', 'CAST_ATLAS_BATCH': '1'})
     sl = build.slug(name); f = build.OUT/f'{sl}.json'; (build.CACHE/f'log_{sl}.txt').write_text(p.stdout+p.stderr)
     if p.returncode or f'SLUG {sl}' not in p.stdout: why = 'build failed: '+(p.stderr.strip().split('\n') or [''])[-1][:160]
     else: why = verdict(json.loads(f.read_text()))

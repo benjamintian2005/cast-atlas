@@ -183,5 +183,11 @@
  "m-a-s-h": ["Hawkeye / Trapper", "Hawkeye / B.J.", "Frank / Margaret", "Radar / Henry"],
  "lucifer": ["Lucifer / Chloe", "Lucifer / Amenadiel", "Chloe / Dan", "Mazikeen / Linda"],
  "the-umbrella-academy": ["Allison / Luther", "Klaus / Ben", "Diego / Lila", "Hazel / Cha-Cha"],
- "fallout": ["Lucy / Maximus", "Lucy / Ghoul", "Maximus / Thaddeus"]
+ "fallout": ["Lucy / Maximus", "Lucy / Ghoul", "Maximus / Thaddeus"],
+ "star-wars-rebels": ["Ezra / Kanan", "Kanan / Hera", "Sabine / Ezra", "Ahsoka / Vader", "Chopper / AP-5", "Zeb / Kallus", "Thrawn / Pryce"],
+ "andor": ["Cassian / Bix", "Luthen / Kleya", "Dedra / Syril", "Vel / Cinta", "Syril / Eedy", "Mon Mothma / Tay", "Cassian / Maarva"],
+ "the-100": ["Clarke / Bellamy", "Clarke / Lexa", "Murphy / Emori", "Octavia / Lincoln", "Abby / Kane", "Monty / Jasper", "Monty / Harper"],
+ "monk": ["Monk / Natalie", "Monk / Sharona", "Monk / Trudy", "Stottlemeyer / Disher", "Monk / Dr. Kroger", "Natalie / Julie"],
+ "this-is-us": ["Jack / Rebecca", "Randall / Beth", "Kate / Toby", "Kevin / Sophie", "Kevin / Madison", "Rebecca / Miguel", "Randall / William"],
+ "the-promised-neverland": ["Emma / Norman", "Emma / Ray", "Isabella / Krone", "Mujika / Sonju", "Don / Gilda"]
 }

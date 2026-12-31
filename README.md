@@ -19,7 +19,8 @@ Search any show. If there is no map yet, press "Build a map" (only with serve.py
     python3 pipeline/check.py                                      # checks every map, also against the pairs fans expect (known.json)
 
 `shows.json` is the library. Most shows need no hints. The ones that do list a TVmaze id, a Wikipedia article, a title for AniList (`ani`), extra character pages,
-names that are one person (`same`; listed under `""`, a name is nobody) or a word that always means one person (`words`).
+names that are one person (`same`; listed under `""`, a name is nobody), a word that always means one person (`words`),
+text to ignore because it is nobody (`skip`: Camp Jaha, or the actors in brackets), or a kind that TVmaze gets wrong (`kind`).
 
 Everyone is drawn as a face, however small their part. A picture comes from the first of these that has one:
 
