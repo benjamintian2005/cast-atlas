@@ -29,6 +29,7 @@ Everyone is drawn as a face, however small their part. A picture comes from the 
 
 1. the character, on TVmaze or AniList, or on a sister show named in `kin` (Family Guy looks in The Cleveland Show)
 2. `pics` in `shows.json`: another spelling (`"Klein": "Ryoutarou Tsuboi"`), a real person who appears as themselves (`{"real": "Oscar Wilde"}`),
+   who plays them when the credits do not say (`{"actor": "Evan Handler"}`, with `id` or `file` if several people have that name),
    or a cut from an episode still (`{"still": [season, episode, left, top, width]}`, in % of its width)
 3. the actor, on TVmaze or as a free photo from Wikipedia. When the credits skip a part, the character's Wikipedia page says who played it. Free photos are named with author and licence under the map and on the credits page
 
@@ -72,7 +73,7 @@ Pictures that were already on GitHub stay in its history.
 1. TVmaze lists the episodes and credits. When shows share a name, the one with most episodes wins.
 2. The text is Wikipedia's plot plus TVmaze's own summary of the same episode, one after the other. What both tell counts twice. Of all words, 87% are Wikipedia's,
    but some shows lean on TVmaze: all of Downton Abbey, most of Sex and the City, JoJo's Bizarre Adventure, Tokyo Ghoul, Phineas and Ferb and The O.C.
-   Character names come from Wikipedia's character pages, the credits and, for anime, AniList. About a third of the shows also need name rules written by hand in `shows.json`.
+   Character names come from Wikipedia's character pages, the credits and, for anime, AniList. Most shows also need a few name rules written by hand in `shows.json`.
 3. Two people named in the same sentence get points, the next sentence a bit less. A credited guest is tied to the people that plot is about.
    Points are divided by how much each is around overall, and ties that only span a few episodes count for less.
 4. Groups come from Louvain clustering, nudged by which heading people are listed under (a family, a crew).
@@ -82,16 +83,20 @@ Pictures that were already on GitHub stay in its history.
 
 ## How far to trust it
 
-Against real scenes, for everyone found by both methods:
+Against real scenes, for everyone found by both methods. Friends and Game of Thrones come from scene records, the other four from transcripts, which are not in this repository:
 
 | | closest person by plots is in the true top 3 | is exactly the closest | always guessing the lead (top 3 / exactly) |
 |---|---|---|---|
 | Friends (63 people) | 92% | 76% | 62% / 16% |
 | Game of Thrones (67 people) | 85% | 69% | 16% / 3% |
+| The Big Bang Theory (33 people) | 91% | 58% | 64% / 39% |
+| The Simpsons (62 people) | 90% | 66% | 52% / 15% |
+| Star Trek: The Next Generation (38 people) | 87% | 61% | 71% / 32% |
+| Breaking Bad (48 people) | 85% | 62% | 58% / 15% |
 
-The other shows have no scene records to test against. What can be tested there is whether a map agrees with itself: work out the ties from every other episode, then from
-the rest. Someone's closest person in one half is in their top 3 in the other half 74% of the time, for the 7,561 people with enough text in both (always guessing the biggest character: 52%). That is 88% for people
-named 60 times or more and 61% for those named fewer than 10 times. It is lowest for One-Punch Man (27%) and Teen Titans (36%). This shows how steady a map is, not that it is right.
+The other shows have not been tested against real scenes. What can be tested there is whether a map agrees with itself: work out the ties from every other episode, then from
+the rest. Someone's closest person in one half is in their top 3 in the other half 74% of the time, for the 7,740 people with enough text in both (always guessing the biggest character: 52%). That is 87% for people
+named 60 times or more and 61% for those named fewer than 10 times. It is lowest for Teen Titans (32%) and One-Punch Man (36%). This shows how steady a map is, not that it is right.
 
 `known.json` is a safety net against broken maps, not proof. Its 647 pairs were picked by hand and used while tuning, 644 are close,
 and 535 would be even if everyone's closest five were simply the five biggest characters.

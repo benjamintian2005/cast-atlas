@@ -210,8 +210,8 @@ def people(W, eps, shows, credits, log):
         if low[a.lower()] > .25*n and not (mid[a] >= max(8, .3*n) and any(ch[k]['lead'] >= 1 for k in own[a])): continue      # "attack" and "island" are words, not names
         spots = len(re.findall(r'\b(?:in|at|around|outside|to|on) '+re.escape(a)+r"\b(?!['’])", text)) if n > 12 else 0; inside = len(re.findall(r'\b(?:in|at|around|outside) '+re.escape(a)+r"\b(?!['’])", text)) if n > 40 else 0
         if inside > .06*n or spots > .33*n: other.append(a); continue      # one is in Springfield, not in Homer
-        # a guest credited in one episode does not own a word that turns up in forty
-        c = [k for k, v in own[a].items() if ch[k]['lead'] or v == 3 or len(where[a]) <= 4*len(ch[k]['paid'])+2]
+        # a guest credited in one episode does not own a word that turns up in forty. Someone billed for the whole show does
+        c = [k for k, v in own[a].items() if ch[k]['lead'] or k in star or v == 3 or len(where[a]) <= 4*len(ch[k]['paid'])+2]
         if not c: continue
         top = max(own[a][k] for k in c); c = [k for k in c if own[a][k] == top]
         if top <= 1 and len(c) > 1:                              # "Griffin" could be any of them; "Quagmire" is always Glenn, and "Adama" the father, as his son goes by Lee or Apollo
@@ -232,7 +232,7 @@ def people(W, eps, shows, credits, log):
         more = [n for n in c['names'] if len(ntok(k)) == 1 and set(ntok(k)) < set(ntok(n)) and len(n.split()) < 4 and n not in ch]; full[k] = min(more, key=len) if more else k
         more = [n for n in c['names'] if n in star and 1 < len(n.split()) and (len(n.split()) < len(k.split()) or len(n.split()) == len(k.split()) and bare(n) == bare(k)) and n not in ch]                     # "Stewie Griffin", not his birth certificate
         if k not in star and more: full[k] = min(more, key=len)
-        z, m = max(((z, sum(c['lab'][y] for y in {z, re.sub(r'^The ', '', z), z.split()[0]})) for z in c['nick']), key=lambda v: v[1], default=('', 0))
+        z, m = max(((z, sum(c['lab'][y] for y in {z, re.sub(r'^The ', '', z), z.split()[0], *(set(z.split()) & set(force))})) for z in c['nick']), key=lambda v: v[1], default=('', 0))
         if m > .5*sum(c['lab'].values()) and z not in ch and z not in full.values(): full[k] = z                     # Homelander, not John
     for e in eps: e['cast'] = {full[k] for k in e['cast'] if k in ch}
     ch = {full[k]: c for k, c in ch.items()}; called = {a: full[k] for a, k in called.items() if k in full}
@@ -541,7 +541,7 @@ def build(name, cap=80, log=functools.partial(print, flush=True)):
     pages = add_text(wp, eps, shows, log); pics, actor, who = credits(meta, shows, title, log); ch, called = people(wp, eps, shows, who, log); who['played'] = {} if meta.get('type') == 'Animation' else {n: v for _, sh, _ in shows for n, v in wikipedia.players(wp, HINTS.get(sh.lower(), {}).get('article', sh), HINTS.get(sh.lower(), {}).get('cast', [])).items()}; told = sum(len(e['x'].split()) > 25 for e in eps)
     W, E, solo = read_plots(eps, called, log); source, check = 'plots', None
     def choose(W, solo):
-        r = sorted((k for k in ch if len(ch[k]['eps']) >= 2 and solo[k] >= 2 or ch[k].get('stay') and solo[k]), key=lambda k: -(solo[k]**.5*len(ch[k]['eps'])**.5)); return r[:cap]
+        r = sorted((k for k in ch if len(ch[k]['eps']) >= 2 and solo[k] >= 2 or ch[k].get('stay') and solo[k]), key=lambda k: -(solo[k]**.5*len(ch[k]['eps'])**.5)); late = [k for k in r[cap:] if ch[k].get('stay')]; return [k for k in r if k in late or k in r[:cap-len(late)]]
     keep = choose(W, solo); sc = scene_data(sl)
     if sc:
         W2, E2, solo2, there = scene_edges(sc, ch, eps, log)

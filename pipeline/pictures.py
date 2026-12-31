@@ -4,6 +4,8 @@ and for live action a free photo of the actor from Wikipedia. Free photos come w
 In shows.json   "kin": ["The Cleveland Show"]                      look for their pictures there too
                 "pics": {"Jake the Dog": "Jake",                   the name TVmaze uses
                          "Donald Trump": {"real": "Donald Trump"}, a real person: their photo from that Wikipedia page
+                         "Smith Jerrod": {"actor": "Jason Lewis"}, who plays them, when the credits do not say. Add "id" (their number on TVmaze) or
+                                                                   "file" (a free photo on Wikimedia Commons) when several people have that name
                          "Jet": {"still": [1, 10, 40, 5, 30]}}     season, episode, and a square in that episode's still: left, top, width, in % of its width"""
 import hashlib, html, json, re, time
 
@@ -30,6 +32,15 @@ def free_photos(W, cache, titles, actors):
     out = {t: json.loads(f(t).read_text()) for t in dict.fromkeys(titles)}
     return {t: p and {**p, 'url': p['url'].split('?')[0]} for t, p in out.items()}
 
+def file_photo(W, cache, name):
+    """One photo on Wikimedia Commons, with its author and licence."""
+    f = cache/('file_'+hashlib.md5(name.encode()).hexdigest())
+    if not f.exists():
+        p = W.ask(prop='imageinfo', iiprop='url|extmetadata', iiurlwidth=330, titles='File:'+name)['query']['pages'][0]; x = (p.get('imageinfo') or [None])[0]
+        text = lambda k: re.sub(r'\s+', ' ', html.unescape(re.sub(r'<[^>]+>', ' ', x.get('extmetadata', {}).get(k, {}).get('value', '')))).strip()
+        f.write_text(json.dumps(x and dict(url=(x.get('thumburl') or x['url']).split('?')[0], page=x['descriptionurl'], by=text('Artist')[:90] or 'unknown author', licence=text('LicenseShortName') or 'free licence')))
+    return json.loads(f.read_text())
+
 ANI = 'query($s:String){Page(perPage:10){characters(search:$s){name{full alternative} image{large} media(perPage:25){nodes{id}}}}}'
 def anilist(B, name, shows):
     """The character of that name, if they are in one of these AniList entries."""
@@ -47,11 +58,21 @@ def more(B, W, missing, hint, credits, find, log):
     """{name: (address, kind, square, credit)}   kind 1: the character, 2: their actor, 3: the real person."""
     pics, actor, who = credits; out = {}; say = hint.get('pics', {}); real = {k: v['real'] for k, v in say.items() if isinstance(v, dict) and 'real' in v}
     photo = free_photos(W, B.CACHE, sorted(real.values()), False) if real else {}
+    cast = {k: v for k, v in say.items() if isinstance(v, dict) and 'actor' in v}; free = free_photos(W, B.CACHE, sorted(v['actor'] for v in cast.values()), True) if cast else {}
+    def player(v):
+        if 'file' in v: p = file_photo(W, B.CACHE, v['file']); return p and (p['url'], 2, v.get('square'), [v['actor'], p['by'], p['licence'], p['page']])
+        same = [r['person'] for r in B.get('https://api.tvmaze.com/search/people', {'q': v['actor']}) or [] if B.norm(r['person']['name']) == B.norm(v['actor']) and v.get('id') in (None, r['person']['id'])]
+        if len(same) == 1 and same[0].get('image'): return same[0]['image']['medium'], 2, None, None
+        p = free.get(v['actor']); return p and (p['url'], 2, v.get('square'), [v['actor'], p['by'], p['licence'], p['page']])
     for k in missing:
         v = next((v for n, v in say.items() if n in (k, B.shown(k))), None)
         if isinstance(v, str) and (v in pics or v in actor): out[k] = (pics.get(v) or actor[v], 1 if v in pics else 2, None, None)
         elif isinstance(v, str): log(f'no picture under the name {v}')
         elif v and 'real' in v and photo.get(v['real']): p = photo[v['real']]; out[k] = (p['url'], 3, v.get('square'), [v['real'], p['by'], p['licence'], p['page']])
+        elif v and 'actor' in v:
+            p = player(v)
+            if p: out[k] = p
+            else: log(f"no picture of {v['actor']} for {k}")
         elif v and 'still' in v:
             s, e, *square = v['still']; u = who['stills'].get((s, e))
             if u: out[k] = (u, 1, square, None)
