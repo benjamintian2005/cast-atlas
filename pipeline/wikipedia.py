@@ -138,6 +138,17 @@ def add_plots(W, rows):
 character_pages = lambda t: [f'List of {t} characters', f'Characters of {t}', f'List of characters in {t}', f'List of recurring {t} characters', f'List of {t} main characters']
 GENERIC = re.compile(r'^(the )?(main|recurring|minor|major|supporting|other|additional|guest|secondary|background|notable|overview|cast|characters?|see also|references?|notes?|external|further|creation|reception|introduc|season|series|appear|concept|conception|development|merch|animals?$|families|family$|voice|table|key|sources|works|citations|humans?$|protagonists?|antagonists?|villains?|allies|friends$|students?$|staff$|adults$|children$)|season|episode|appearing|appearances| arc$|^\d', re.I)
 PLAYED = re.compile(r'voiced by|portrayed by|played by|portrayed in|voice[sd]? (?:actor|actress)|\{\{\s*(?:voiced|portrayed)', re.I)
+ACTOR = re.compile(r"(?<!voice )\b(?i:portrayed|played)(?: \w+ly)?(?: as an? \w+)? by:?\s+(?:actor |actress |'')*(\[\[[^\[\]]+\]\]|[A-Z][\w.'’-]+(?: (?:[A-Z][\w.'’-]+|de|van|von|la|del)){1,3})")
+def players(W, title, extra=()):
+    """{name: actor}, where a character page says who plays them."""
+    out = {}
+    for t in dict.fromkeys(filter(None, (W.to.get(page(p)) for p in [*character_pages(title), *extra]))):
+        x = W.text.get(t, ''); found = list(re.finditer(r"^(={2,6})\s*(.*?)\s*\1\s*$|^[;*:]*\s*(?:\'\'\')(.{2,60}?)(?:\'\'\')|^;\s*([^:\n]{2,60})", x, re.M))
+        for m, end in zip(found, [n.start() for n in found[1:]]+[len(x)]):
+            v = ACTOR.search(x[m.start():min(end, m.start()+500)]); name = re.sub(r'\s*\(.*?\)\s*$', '', tidy(LINK.sub(lambda l: l[2] or l[1], m[2] or m[3] or m[4]))).strip(' ":,')
+            if v and name: actor = re.sub(r'\s*\(.*?\)$', '', v[1].strip('[]').split('|')[-1]).strip(); out.setdefault(name, actor) if len(actor.split()) > 1 and actor[0].isupper() else None
+    return out
+
 def heading_people(W, title, known, extra=()):
     """{name: ([headings above it], does its entry say who plays it?)} from the character pages."""
     out = {}

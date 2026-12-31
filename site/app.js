@@ -36,10 +36,12 @@ async function loadIndex() {
   world = list.map(s => ({ ...s, ids: idents(s.who), top: old.get(s.slug)?.top || [] })); leads = [];
   const im = new Image(); im.onload = () => { leads = world.map((w, i) => w.m[0][4] ? circle(im, i%16*64, (i/16|0)*64, 64) : null); draw(); }; im.src = 'data/leads.webp';
 }
+// How far a face may grow before it touches its neighbours, so nobody has to be a mere dot because the screen is small.
+function rooms(P) { for (const p of P) { p.m = 1e4; if (!p.far) for (const o of P) if (o !== p) { const d = Math.hypot(o.x-p.x, o.y-p.y); p.m = Math.min(p.m, d/2, d-o.q); } if (p.far) p.m = 0; } return P; }
 const islandBox = () => ({ x: 0, y: 0, w: box.w, h: box.h });
 // Rough land is enough for a small island; the fine version is made when someone comes close.
 function shape(w, fine = true) {
-  if (!w.geo) { w.geo = Geo.arrange(w.m, w.groups, islandBox()); const g = w.geo, c = w.cell; w.s = Math.min(c.w*.95/(g.x1-g.x0), (c.h-c.title)/(g.y1-g.y0), c.w/760); w.ox = c.x+c.w/2-(g.x0+g.x1)/2*w.s; w.oy = c.y+(c.h-c.title)/2-(g.y0+g.y1)/2*w.s; }
+  if (!w.geo) { w.geo = Geo.arrange(w.m, w.groups, islandBox()); rooms(w.geo.P); const g = w.geo, c = w.cell; w.s = Math.min(c.w*.95/(g.x1-g.x0), (c.h-c.title)/(g.y1-g.y0), c.w/760); w.ox = c.x+c.w/2-(g.x0+g.x1)/2*w.s; w.oy = c.y+(c.h-c.title)/2-(g.y0+g.y1)/2*w.s; }
   if (!w.land || fine && !w.fine) { w.land = Geo.land(w.geo, w.groups.length, fine ? 24000 : 5000); w.fine = fine; w.pic = null; } return w;
 }
 
@@ -76,6 +78,9 @@ function crew(w) {                                                // the five le
 }
 
 // ---------- opening one show ----------
+const spotOf = p => ({ x: p.x, y: p.y, q: p.q, m: p.m });
+// The size of someone on the screen. Zooming in, faces grow slower than the land; the small ones get up to a readable size where there is room.
+const radius = n => { const own = n.q*T.k*(scene === 'orbit' ? 1 : Math.max(1, T.k/fitK)**-.32); return Math.max(own, Math.min(box.w < 560 ? 10 : 13, n.m*T.k-1.5)); };
 const kept = new Map();
 function fetchShow(slug) {
   if (!kept.has(slug)) kept.set(slug, (async () => { const r = await fetch(`data/${slug}.json`); if (!r.ok) throw new Error('missing'); const d = await r.json(), im = new Image(); if (d.nodes.some(n => n.img)) { im.src = `data/${slug}.webp`; try { await im.decode(); } catch { } } return { d, im }; })().catch(e => { kept.delete(slug); throw e; }));
@@ -86,7 +91,7 @@ function adopt({ d, im }, w) {
     const who = d.nodes.map(n => n.n); Object.assign(w, { who, ids: idents(who), groups: d.groups, m: d.nodes.map(n => [...n.p, n.r, n.g, n.img]), aka: null, keys: null, geo: null, land: null, fine: false, pic: null, top: [], asked: false });
   }
   D = d; cur = shape(w); D.rows = Math.ceil(D.nodes.length/10);
-  N = D.nodes.map((n, i) => { const p = w.geo.P[i]; return { ...n, i, id: w.ids[i], x: p.x, y: p.y, q: p.q }; });
+  N = D.nodes.map((n, i) => { const p = w.geo.P[i]; return { ...n, i, id: w.ids[i], ...spotOf(p) }; });
   adj = N.map(() => []); for (const [a, b, s, e, best] of D.links) { const l = { s, e, best }; adj[a].push({ o: b, l }); adj[b].push({ o: a, l }); } adj.forEach(a => a.sort((x, y) => y.l.s-x.l.s));
   faces = N.map((n, i) => n.img && im.naturalWidth ? circle(im, i%10*128, (i/10|0)*128, 128) : null);
 }
@@ -103,7 +108,7 @@ const setPlace = (s, who, now) => { const to = address(s, who); if (CARD || new 
 
 async function goWorld(now) {
   const my = ++job; setPlace('', '', now); sheet(false);
-  if (scene === 'orbit') { landA = 1; ringA = 0; rings = null; N.forEach((n, i) => Object.assign(n, { x: cur.geo.P[i].x, y: cur.geo.P[i].y, q: cur.geo.P[i].q })); setT(showFit(cur)); }
+  if (scene === 'orbit') { landA = 1; ringA = 0; rings = null; N.forEach((n, i) => Object.assign(n, spotOf(cur.geo.P[i]))); setT(showFit(cur)); }
   if (scene !== 'world') { const t = toWorld(T, cur); scene = 'world'; limits(); setT(t); }
   sel = grp = hover = over = null; chrome(); panel(); lost = false; fillWorld();
   if (now) setT(d3.zoomIdentity); else await fly(d3.zoomIdentity); if (my === job) { cur = null; D = null; chrome(); draw(); }
@@ -125,10 +130,10 @@ async function openShow(slug, who, now) {
 
 // people glide from the map into the orbit and back
 async function morph(P, to, orbit, now) {
-  const from = N.map(n => [n.x, n.y, n.q]), Z = T, la = landA, ra = ringA, k0 = fitK, iz = d3.interpolateNumber(Z.k, to.k); faceA = 1;
+  const from = N.map(n => [n.x, n.y, n.q, n.m]), Z = T, la = landA, ra = ringA, k0 = fitK, iz = d3.interpolateNumber(Z.k, to.k); faceA = 1;
   await run(now ? 0 : 850, v => {
     const u = d3.easeCubicInOut(v), out = Math.max(0, 1-v/.35), into = Math.max(0, (v-.5)/.5);
-    N.forEach((n, j) => { n.x = from[j][0]+(P[j].x-from[j][0])*u; n.y = from[j][1]+(P[j].y-from[j][1])*u; n.q = from[j][2]+(P[j].q-from[j][2])*u; });
+    N.forEach((n, j) => { n.x = from[j][0]+(P[j].x-from[j][0])*u; n.y = from[j][1]+(P[j].y-from[j][1])*u; n.q = from[j][2]+(P[j].q-from[j][2])*u; n.m = from[j][3]+(P[j].m-from[j][3])*u; });
     landA = orbit ? la*out : Math.max(into, la*out); ringA = orbit ? into : ra*out; fitK = k0+(to.k-k0)*u;
     setT(v >= 1 ? to : d3.zoomIdentity.translate(Z.x+(to.x-Z.x)*u, Z.y+(to.y-Z.y)*u).scale(iz(u)));
   }); limits();
@@ -165,7 +170,7 @@ function orbit(c) {
   }
   P[c].fx = P[c].fy = 0;
   d3.forceSimulation(P).force('c', d3.forceCollide(d => d.far ? 6 : d.i === c ? (small ? 178 : 118) : d.q+9).iterations(3)).force('x', d3.forceX(d => d.tx ?? d.x).strength(.25)).force('y', d3.forceY(d => d.ty ?? d.y).strength(.25)).alphaDecay(.02).stop().tick(160);
-  const e = rim+(small ? 34 : 70); return { P, rings: { arcs, rim, r: [R0+45, (R0+R1)/2+20, R1+50] }, x0: -e, x1: e, y0: -e, y1: e };
+  const e = rim+(small ? 34 : 70); rooms(P); return { P, rings: { arcs, rim, r: [R0+45, (R0+R1)/2+20, R1+50] }, x0: -e, x1: e, y0: -e, y1: e };
 }
 
 // ---------- drawing ----------
@@ -174,7 +179,7 @@ const px = (x, y) => { const d = devicePixelRatio || 1; ctx.setTransform(d, 0, 0
 const local = (ox, oy, k) => { const d = devicePixelRatio || 1; ctx.setTransform(d*k, 0, 0, d*k, d*ox, d*oy); };
 const disc = (x, y, r, c) => { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = c; ctx.fill(); };
 
-const letters = (x, y, r, g, name) => { disc(x, y, r, C.coast[g]); Geo.plainFont(ctx, r*.8, 750); ctx.fillStyle = C.bg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(initials(name), x, y+r*.05); };      // nobody's picture: initials
+const letters = (x, y, r, g, name) => { disc(x, y, r, C.coast[g]); Geo.plainFont(ctx, r*.8, 750); ctx.fillStyle = C.bg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(r < 11 ? initials(name)[0] : initials(name), x, y+r*.05); };      // nobody's picture: initials
 
 function graticule(t) {                                           // faint map grid: it moves with the sea, so panning and flying read as travel
   px(); ctx.strokeStyle = C.ink; ctx.lineWidth = 1; const e = Math.log2(170/t.k), step = 2**Math.floor(e), f = e-Math.floor(e);
@@ -214,7 +219,8 @@ function paintWorld() {
   const t = T, dive = cur?.geo ? clamp((t.k*cur.s/fitKof(cur)-.35)/.5, 0, 1) : 0;      // others fade as we close in on one
   px(); ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left'; ctx.fillStyle = C.ink;
   for (const s of seas) if (s.kind) { const f = clamp((box.w < 560 ? 17 : 25)*t.k**.4, 14, 40); Geo.groupFont(ctx, f); ctx.globalAlpha = 1-dive; ctx.fillText(s.kind, t.applyX(s.x+6), t.applyY(s.y+s.head)-(s.head*t.k-f*.72)/2); }
-  const usual = d3.median(world, w => w.cell.w)*t.k, narrow = usual < 128;         // one style of name for all of them
+  const usual = d3.median(world, w => w.cell.w)*t.k, narrow = usual < 128;         // one style of name for all of them, and all appear together
+  const need = world.some(w => w.cell.title <= 4) ? 74 : 58, named = clamp((d3.min(world, w => w.cell.w)*t.k*.97-need)/8+1, 0, 1);
   world.forEach((w, wi) => {
     if (!w.land || !inView(w)) return; const s = toShow(t, w), x0 = s.applyX(w.geo.x0), x1 = s.applyX(w.geo.x1), y0 = s.applyY(w.geo.y0), y1 = s.applyY(w.geo.y1), a = w === cur ? 1 : 1-dive; if (a <= 0) return;
     const small = t.k < 1.9 && w !== cur; if (small) { px(); ctx.globalAlpha = a; ctx.drawImage(w.pic || stamp(w), x0, y0, x1-x0, y1-y0); } else island(w, s, a);
@@ -223,7 +229,7 @@ function paintWorld() {
     if (!small) P.forEach((p, i) => { const r = p.q*s.k; if (i && !(w.top[i] && r > 7) && r > 1.1) { ctx.globalAlpha = a*.8; disc(s.applyX(p.x), s.applyY(p.y), clamp(r*.6, 1.2, 6), C.small[p.g]); } });
     for (let i = 4; i >= 0; i--) { const f = w.top[i] || (i ? null : leads[wi]), p = P[i]; if (!f && (i || w.m[0][4]) || i && p.q*s.k <= 7) continue; const x = s.applyX(p.x), y = s.applyY(p.y), r = i ? p.q*s.k : Math.max(p.q*s.k, clamp(w.cell.w*t.k*.13, 7, 13)); ctx.globalAlpha = a; disc(x, y, r+Math.max(1.5, r*.09), C.halo[p.g]); if (f) ctx.drawImage(f, x-r, y-r, 2*r, 2*r); else letters(x, y, r, p.g, w.who[0]); }
     if (!small) countryNames(w, s, a);
-    const ta = a*(1-clamp((s.k/fitKof(w)-.42)/.25, 0, 1)), room = w.cell.w*t.k*.97; if (ta <= 0 || room < 58) return;
+    const ta = a*named*(1-clamp((s.k/fitKof(w)-.42)/.25, 0, 1)), room = w.cell.w*t.k*.97; if (ta <= 0) return;
     const type = narrow ? tight : f => Geo.groupFont(ctx, f); let f = narrow ? clamp(usual*.15, 14, 16) : clamp(usual*.115, 14, 20); type(f); const lines = wrap(w.title, room), wide = d3.max(lines, l => ctx.measureText(l).width); if (wide > room) { f *= room/wide; if (f < 10) return; type(f); }
     ctx.globalAlpha = ta; ctx.textBaseline = 'top'; ctx.textAlign = 'center'; ctx.lineJoin = 'round'; ctx.lineWidth = f*.26; ctx.strokeStyle = C.sea; ctx.fillStyle = C.ink;
     const tx = t.applyX(w.cell.x+w.cell.w/2), ty = Math.min(y1-20*s.k, t.applyY(w.cell.y+w.cell.h)-lines.length*f*1.04); lines.forEach((l, i) => { ctx.strokeText(l, tx, ty+i*f*1.02); ctx.fillText(l, tx, ty+i*f*1.02); });
@@ -231,8 +237,8 @@ function paintWorld() {
 }
 
 function paintShow() {
-  const foc = sel ?? hover, tied = foc == null ? null : new Map(adj[foc].map(a => [a.o, a.l])), inOrbit = scene === 'orbit';
-  const on = n => foc != null ? n.i === foc || n.i === hover || tied.has(n.i) : grp == null || n.g === grp, shrink = Math.max(1, T.k/fitK)**-.32, R = n => n.q*T.k*(inOrbit ? 1 : shrink);
+  const foc = sel ?? hover, tied = foc == null ? null : new Map(adj[foc].map(a => [a.o, a.l])), inOrbit = scene === 'orbit'; ctx.imageSmoothingQuality = 'high';
+  const on = n => foc != null ? n.i === foc || n.i === hover || tied.has(n.i) : grp == null || n.g === grp;
   let used = []; if (landA > 0) { island(cur, T, landA, grp); if (foc == null || !inOrbit) used = countryNames(cur, T, landA*(foc != null ? .35 : 1), grp); }
   if (ringA > 0 && rings) {
     local(T.x, T.y, T.k); ctx.lineCap = 'butt'; ctx.globalAlpha = ringA*.22; for (const r of [...rings.r].reverse()) disc(0, 0, r, C.shallow);
@@ -240,11 +246,11 @@ function paintShow() {
     if (box.w > 560) { px(); ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; Geo.groupFont(ctx, 15); for (const s of rings.arcs) { const a = (s.a0+s.a1)/2, c = Math.cos(a), v = Math.sin(a), w = ctx.measureText(D.groups[s.g]).width/2, d = (rings.rim+30)*T.k+8+w*Math.abs(c)+9*Math.abs(v), x = T.x+c*d, y = T.y+v*d; if (x-w < box.x-10 || x+w > W-6) continue; ctx.globalAlpha = ringA; ctx.fillStyle = C.ink; ctx.fillText(D.groups[s.g], x, y); used.push([x-w, y-9, x+w, y+9]); } }
   }
   if (foc != null) { local(T.x, T.y, T.k); ctx.lineCap = 'round'; for (const { o, l } of adj[foc]) { const a = N[foc], b = N[o], dx = b.x-a.x, dy = b.y-a.y; ctx.globalAlpha = (inOrbit ? ringA : .95)*(inOrbit && hover != null && hover !== foc && hover !== o ? .15 : .4+.6*l.s); ctx.strokeStyle = inOrbit ? C.g[b.g] : C.name; ctx.lineWidth = (1.5+l.s*9)*(inOrbit ? 1 : .55/T.k); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.quadraticCurveTo((a.x+b.x)/2-dy*.12, (a.y+b.y)/2+dx*.12, b.x, b.y); ctx.stroke(); } }
-  px(); const at = N.map(n => [T.applyX(n.x), T.applyY(n.y), R(n)]), big = n => { const r = at[n.i][2]; return faces[n.i] ? r >= 10.5 : r >= 13; };
+  px(); const at = N.map(n => [T.applyX(n.x), T.applyY(n.y), radius(n)]), big = n => at[n.i][2] >= 6, named = n => at[n.i][2] >= 10.5;
   for (let i = N.length-1; i >= 0; i--) {
     const n = N[i], [x, y, r] = at[i], lit = on(n), a = lit ? 1 : inOrbit ? .8 : .28; if (x < -80 || y < -80 || x > W+80 || y > H+80) continue;
     if (!big(n)) { ctx.globalAlpha = a; disc(x, y, clamp(r*.62, 3, 6)*(n.i === hover ? 1.5 : 1), inOrbit ? C.g[n.g] : C.small[n.g]); continue; }
-    const b = Math.max(2, r*.085); ctx.globalAlpha = a*faceA; disc(x, y, r+b, i === sel ? C.name : landA > .5 ? C.halo[n.g] : C.g[n.g]);
+    const b = Math.max(1.5, r*.085); ctx.globalAlpha = a*faceA; disc(x, y, r+b, i === sel ? C.name : landA > .5 ? C.halo[n.g] : C.g[n.g]);
     if (faces[i]) ctx.drawImage(faces[i], x-r, y-r, 2*r, 2*r); else letters(x, y, r, n.g, n.n);
     if (i === hover) { ctx.lineWidth = 3; ctx.strokeStyle = C.name; ctx.beginPath(); ctx.arc(x, y, r+b+1.5, 0, 7); ctx.stroke(); }
   }
@@ -252,11 +258,12 @@ function paintShow() {
   // names: most prominent first, never on top of each other or on a bigger face
   ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.lineJoin = 'round';
   for (const n of foc == null ? N : [N[foc], ...adj[foc].map(a => N[a.o])]) {
-    const [x, y, r] = at[n.i]; if (!on(n) || !big(n) && n.i !== foc || x < -60 || y < -60 || x > W+60 || y > H+60) continue;
+    const [x, y, r] = at[n.i]; if (!on(n) || !named(n) && n.i !== foc || x < -60 || y < -60 || x > W+60 || y > H+60) continue;
     const f = clamp(9.5+r*.2, 13, 18), text = n.i === sel || r > 60 ? n.n : n.k; Geo.plainFont(ctx, f, r > 24 ? 750 : 650); const w = ctx.measureText(text).width/2;
-    const free = b => !used.some(u => b[0] < u[2] && b[2] > u[0] && b[1] < u[3] && b[3] > u[1]) && !at.some(([cx, cy, cr], j) => j !== n.i && big(N[j]) && Math.hypot(Math.max(b[0]-cx, 0, cx-b[2]), Math.max(b[1]-cy, 0, cy-b[3])) < cr-(j > n.i ? 5 : 1));
+    const clear = least => b => !used.some(u => b[0] < u[2] && b[2] > u[0] && b[1] < u[3] && b[3] > u[1]) && !at.some(([cx, cy, cr], j) => j !== n.i && cr >= least && big(N[j]) && Math.hypot(Math.max(b[0]-cx, 0, cx-b[2]), Math.max(b[1]-cy, 0, cy-b[3])) < cr-(j > n.i ? 5 : 1));
     // below, above, beside; someone who matters gets it across the bottom of their own face rather than nowhere
-    const at2 = (cx, t) => [cx-w-2, t, cx+w+2, t+f+1], spots = [at2(x, y+r+4), at2(x, y-r-f-6), at2(x+r+w+7, y-f/2), at2(x-r-w-7, y-f/2), ...(r > 17 ? [at2(x, y+r-f*.75), at2(x, y-r-f*.3), at2(x, y+r*.35)] : [])], b = n.i === foc ? spots[0] : spots.find(free); if (!b) continue;
+    const at2 = (cx, t) => [cx-w-2, t, cx+w+2, t+f+1], out = [at2(x, y+r+4), at2(x, y-r-f-6), at2(x+r+w+7, y-f/2), at2(x-r-w-7, y-f/2)], own = [at2(x, y+r-f*.75), at2(x, y+r*.35), at2(x, y-r-f*.3)], seen = b => b[0] > 1 && b[2] < W-1;
+    const look = (l, least) => l.find(b => seen(b) && clear(least)(b)), b = n.i === foc ? out[0] : look(out, 0) || (r > 14 ? look(own.slice(0, 1), 0) || look(out, 10.5) || look(own, 0) || look(own, 10.5) : null); if (!b) continue;
     used.push(b); ctx.globalAlpha = faceA; ctx.lineWidth = f*.26; ctx.strokeStyle = landA > .5 ? C.l[n.g] : C.sea; const cx = (b[0]+b[2])/2; ctx.strokeText(text, cx, b[1]); ctx.fillStyle = C.name; ctx.fillText(text, cx, b[1]);
   }
 }
@@ -287,10 +294,11 @@ function share() {                                                // only where 
   } }); return b;
 }
 
+const fill = (...kids) => body.replaceChildren(...kids.filter(k => k != null));
 function panel() {
   body.scrollTop = 0; if (scene === 'world') return panelWorld(); if (sel != null) return panelPerson(N[sel]); if (grp != null) return panelGroup(grp);
   const seen = new Set(), duos = D.links.filter(([a, b, , e]) => e >= 5 && !seen.has(a) && !seen.has(b) && (seen.add(a), seen.add(b))).slice(0, 5);
-  body.replaceChildren(h('h2', { textContent: D.title }), h('p', { textContent: `${N.length} characters, ${plural(D.episodes, 'episode')}. The more ${scenes() ? 'scenes people share' : 'the plots put people together'}, the closer they live. Pick anyone.` }), share(),
+  fill(h('h2', { textContent: D.title }), h('p', { textContent: `${N.length} characters, ${plural(D.episodes, 'episode')}. The more ${scenes() ? 'scenes people share' : 'the plots put people together'}, the closer they live. Pick anyone.` }), share(),
     h('h3', { textContent: 'Tightest pairs' }), ...duos.map(([a, b, , e]) => row(h('span', { className: 'stack' }, face(a), face(b)), `${N[a].k} & ${N[b].k}`, together(e), null, () => person(a), a)),
     h('h3', { textContent: 'Groups' }), ...D.groups.map((g, i) => { const m = N.filter(n => n.g === i); return row(h('span', { className: 'dot', css: { '--c': `var(--g${i})` } }), g, m.slice(0, 3).map(n => n.k).join(', '), String(m.length), () => group(i)); }),
     h('details', { css: { 'margin-top': '22px' } }, h('summary', { textContent: 'All characters' }), ...N.map(n => row(face(n.i), n.n, presence(n), null, () => person(n.i), n.i))),
@@ -299,22 +307,22 @@ function panel() {
       h('p', { textContent: 'Colours come from finding clusters in those ties, nudged by shared families, houses or teams.' }),
       h('p', { textContent: `A flat map can never fit every tie. Here, ${Math.round(D.fit*100)}% of characters have the person they are closest to among their six nearest neighbours. Open someone for the exact order.` }),
       D.check && h('p', { textContent: `This show has real scene records, so the plot method was tested against them: for ${Math.round(D.check.top3*100)}% of characters, the closest person according to the plots is in their true top three (by chance: ${Math.round(D.check.chance*100)}%).` }),
-      h('p', {}, scenes() ? 'Scenes: ' : 'Plots: ', scenes() ? link(D.scenes, 'scene records') : ['Wikipedia (', link('https://creativecommons.org/licenses/by-sa/4.0/', 'CC BY-SA'), '), ', ...D.pages.slice(0, 40).flatMap((t, i) => [i ? ', ' : '', link('https://en.wikipedia.org/wiki/'+encodeURIComponent(t.replace(/ /g, '_')), t)])], '. Episodes, credits and pictures: ', link(D.tvmaze, 'TVmaze'), ' (CC BY-SA)', D.kind === 'Anime' ? [' and ', link('https://anilist.co', 'AniList')] : null, '. Pictures belong to their owners. ', credits('All credits, and how to have something removed', '#ask'))));
+      h('p', {}, scenes() ? 'Scenes: ' : 'Plots: ', scenes() ? link(D.scenes, 'scene records') : ['Wikipedia (', link('https://creativecommons.org/licenses/by-sa/4.0/', 'CC BY-SA'), '), ', ...D.pages.slice(0, 40).flatMap((t, i) => [i ? ', ' : '', link('https://en.wikipedia.org/wiki/'+encodeURIComponent(t.replace(/ /g, '_')), t)])], '. Episodes, credits and pictures: ', link(D.tvmaze, 'TVmaze'), ' (CC BY-SA)', D.kind === 'Anime' ? [' and ', link('https://anilist.co', 'AniList')] : null, ...(D.photos?.length ? ['. Free photos, cropped: ', ...D.photos.flatMap(([n, , by, licence, page], i) => [i ? ', ' : '', link(page, n), ` by ${by} (${licence})`])] : []), '. Pictures belong to their owners. ', credits('All credits, and how to have something removed', '#ask'))));
 }
 function panelWorld() {
   const item = w => preview(row(h('span', { className: 'stack' }, (w.m.slice(0, 5).some(m => m[4]) ? [0, 1, 2, 3, 4].filter(i => w.m[i]?.[4]) : [0, 1, 2]).slice(0, 3).map(i => smallFace(w, i))), w.title, plural(w.episodes, 'episode'), null, () => openShow(w.slug)), () => { if (over !== w) { over = w; draw(); } }, () => { over = null; draw(); });
   const named = seas.filter(s => s.kind).sort((a, b) => SEAS.indexOf(a.kind)-SEAS.indexOf(b.kind)), head = {};
-  body.replaceChildren(h('h2', { textContent: lost ? 'No map at that address' : 'Every show is an island' }), h('p', { textContent: `${plural(world.length, 'show')}. Open one to see who spends time with whom, or search for a character you like.` }),
+  fill(h('h2', { textContent: lost ? 'No map at that address' : 'Every show is an island' }), h('p', { textContent: `${plural(world.length, 'show')}. Open one to see who spends time with whom, or search for a character you like.` }),
     named.length ? h('div', { className: 'seas' }, named.map(s => h('button', { onclick: () => { const top = head[s.kind].offsetTop-body.offsetTop; toSea(s); if (box.w > 560) body.scrollTo({ top, behavior: still ? 'auto' : 'smooth' }); } }, s.kind, h('small', { textContent: s.n })))) : null,
     ...(named.length ? named.flatMap(s => [head[s.kind] = h('h3', { textContent: s.kind }), h('div', { className: 'shows' }, world.filter(w => w.kind === s.kind).map(item))]) : [h('div', { className: 'shows' }, world.map(item))]),
     h('p', { css: { 'margin-top': '22px' } }, credits('Credits, and how to have something removed')));
 }
 function panelGroup(g) {
-  const m = N.filter(n => n.g === g); body.replaceChildren(h('h2', { textContent: D.groups[g] }), h('p', { textContent: `${plural(m.length, 'character')} in ${D.title} who are mostly together.` }), ...m.map(n => row(face(n.i), n.n, presence(n), null, () => person(n.i), n.i)));
+  const m = N.filter(n => n.g === g); fill(h('h2', { textContent: D.groups[g] }), h('p', { textContent: `${plural(m.length, 'character')} in ${D.title} who are mostly together.` }), ...m.map(n => row(face(n.i), n.n, presence(n), null, () => person(n.i), n.i)));
 }
 function panelPerson(n) {
   const a = adj[n.i].slice(0, 9), mx = a[0].l.s, sm = Math.max(...n.s), best = a[0].l.best;
-  body.replaceChildren(h('div', { className: 'head' }, face(n.i), h('div', {}, h('h2', { textContent: n.n }), h('p', { textContent: `${presence(n)}${n.img === 2 ? '. Photo shows the actor.' : ''}` }), h('div', { className: 'tags' }, h('button', { className: 'tag', onclick: async () => { const g = n.g; await backToMap(); if (sel == null && scene === 'map') group(g); } }, h('span', { className: 'dot', css: { '--c': `var(--g${n.g})` } }), D.groups[n.g]), share()))),
+  fill(h('div', { className: 'head' }, face(n.i), h('div', {}, h('h2', { textContent: n.n }), h('p', { textContent: `${presence(n)}${n.img === 2 ? '. Photo shows the actor.' : n.img === 3 ? '. Photo shows the real person.' : ''}` }), h('div', { className: 'tags' }, h('button', { className: 'tag', onclick: async () => { const g = n.g; await backToMap(); if (sel == null && scene === 'map') group(g); } }, h('span', { className: 'dot', css: { '--c': `var(--g${n.g})` } }), D.groups[n.g]), share()))),
     h('h3', { textContent: 'Closest to' }), ...a.map(({ o, l }) => row(face(o), N[o].n, h('span', {}, h('small', { textContent: together(l.e) }), h('div', { className: 'bar', css: { width: Math.max(4, l.s/mx*100)+'%', background: `var(--g${N[o].g})` } })), null, () => person(o), o)),
     best.length ? h('h3', { textContent: `Most time with ${N[a[0].o].k}` }) : null, ...best.map(t => h('p', { textContent: t, css: { margin: '0 0 4px' } })),
     h('h3', { textContent: D.span[0].startsWith('S') ? 'Episodes per season' : 'Episodes per year' }), h('div', { className: 'seasons', css: { '--c': `var(--g${n.g})` } }, n.s.map(v => h('i', { css: { height: (sm ? v/sm*100 : 0)+'%' }, title: plural(v, 'episode') }))), h('div', { className: 'ends' }, h('span', { textContent: D.span[0] }), h('span', { textContent: D.span[1] })));
@@ -334,7 +342,7 @@ grip.addEventListener('pointerup', drop); grip.addEventListener('pointercancel',
 
 // ---------- pointer ----------
 const spot = e => { const x = e.clientX, y = e.clientY; if (scene === 'world') { const [wx, wy] = T.invert([x, y]), hit = c => wx > c.x && wx < c.x+c.w && wy > c.y && wy < c.y+c.h, w = world.find(w => w.land && hit(w.cell)); if (w) return { w }; const z = seas.find(s => s.kind && hit({ ...s, h: s.head })); return z ? { z } : {}; }
-  const shrink = scene === 'orbit' ? 1 : Math.max(1, T.k/fitK)**-.32; let i = null, d0 = 1e9; for (const n of N) { const d = Math.hypot(T.applyX(n.x)-x, T.applyY(n.y)-y), r = Math.max(n.q*T.k*shrink+4, e.pointerType === 'touch' ? 16 : 11); if (d < r && d/r < d0) { d0 = d/r; i = n.i; } } if (i != null) return { i };
+  let i = null, d0 = 1e9; for (const n of N) { const d = Math.hypot(T.applyX(n.x)-x, T.applyY(n.y)-y), r = Math.max(radius(n)+4, e.pointerType === 'touch' ? 16 : 11); if (d < r && d/r < d0) { d0 = d/r; i = n.i; } } if (i != null) return { i };
   if (scene === 'map') { ctx.setTransform(1, 0, 0, 1, 0, 0); const g = cur.land.regions.findIndex(r => ctx.isPointInPath(r, T.invertX(x), T.invertY(y))); if (g >= 0) return { g }; } return {}; };
 cv.addEventListener('pointermove', e => {
   if (e.pointerType === 'touch' || e.buttons || timer || !world.length) return; const s = spot(e), tip = $('#tip'); cv.classList.toggle('on', s.w != null || s.z != null || s.i != null || s.g != null && s.g !== grp);
@@ -394,7 +402,7 @@ let later; function resized() {
   const w0 = box.w, h0 = box.h; measure(); if (!world.length) return; draw(); clearTimeout(later);
   if (Math.abs(box.w-w0) < 2 && Math.abs(box.h-h0) < 2) return;
   later = setTimeout(() => { stop(); ping = null; faceA = 1; landA = scene === 'orbit' ? 0 : 1; ringA = 1-landA; placeWorld(); fillWorld(); if (scene === 'world') { limits(); if (!cur) setT(d3.zoomIdentity); else route(true); return; }
-    shape(cur); const t = showFit(cur); if (sel != null) { const o = orbit(sel); rings = o.rings; N.forEach((n, i) => Object.assign(n, { x: o.P[i].x, y: o.P[i].y, q: o.P[i].q })); const z = Geo.fit(o, box); fitK = z.k; setT(z); } else { grp = null; N.forEach((n, i) => Object.assign(n, { x: cur.geo.P[i].x, y: cur.geo.P[i].y, q: cur.geo.P[i].q })); fitK = t.k; setT(t); chrome(); panel(); } limits(); }, 140);
+    shape(cur); const t = showFit(cur); if (sel != null) { const o = orbit(sel); rings = o.rings; N.forEach((n, i) => Object.assign(n, spotOf(o.P[i]))); const z = Geo.fit(o, box); fitK = z.k; setT(z); } else { grp = null; N.forEach((n, i) => Object.assign(n, spotOf(cur.geo.P[i]))); fitK = t.k; setT(t); chrome(); panel(); } limits(); }, 140);
 }
 d3.select(cv).call(zoom).on('dblclick.zoom', null); const watch = new ResizeObserver(resized); watch.observe(cv);
 const retheme = () => { colours(); for (const w of world) w.pic = null; draw(); }; matchMedia('(prefers-color-scheme: dark)').addEventListener('change', retheme); const themes = new MutationObserver(retheme); themes.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });

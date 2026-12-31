@@ -124,9 +124,10 @@ def people(W, eps, shows, credits, log):
         if not c and len(t) == 1: c = [k for k in ch if any(t < set(ntok(a)) for a in ch[k]['alt'])]          # Ed, for whom AniList knows "Radical Ed"
         return c[0] if len(c) == 1 else None
     def add(n, cats=(), lead=0, wiki=False):
-        full, parts = n, [re.sub(r'\s*\(.*?\)\s*$', '', z).strip() for z in re.split(r' / |(?<=[a-zA-Z.]{3})/(?=\w{3})', n)]; n = merge.get(n, parts[0].split(', ')[0]); n = re.sub(r'^(actor|actress|young|younger|teen|teenage|elderly|older|future|uncle|fake|avatar|host|child|toddler|baby|another) (?=[A-Z])', '', n, flags=re.I)
-        if len(n) < (1 if lead > 0 or paid[n] > 2 else 2) or not ntok(n) or not n[0].isupper() or ' no ' in n or ':' in n or n in ('A', 'I') or lead < 1 and re.match(r'[A-Z]{4,}\b|Angry ', n) or re.match(r'(list|associates|friends|family|members|relatives|allies|enemies|voice) of ', n, re.I) or 0 < lead < 1 and GROUP.search(n) or re.search(r'\band\b|&|#|\d|,|^(man|woman|boy|girl|waitress|waiter|narrator|announcer|reporter|himself|herself|themselves|various|additional|guard|cop|policeman|bartender|customer|priest)\b', ' '.join(bare(n)), re.I) or bare(n)[0].lower().strip('.') in TITLE and len(ntok(n)) < 2 and lead < 1 or len(ntok(n)) > (7 if lead > 0 else 4): return None
-        fixed = n in merge.values(); one = len(ntok(n)) == 1 and not fixed; k = (n if n in ch else None) if fixed else same(n)
+        full, parts = n, [re.sub(r'\s*\(.*?\)\s*$', '', z).strip() for z in re.split(r' / |(?<=[a-zA-Z.]{3})/(?=\w{3})', n)]; n = merge[n] if n in merge else (lambda z: merge.get(z, z))(parts[0].split(', ')[0]); n = re.sub(r'^(actor|actress|young|younger|teen|teenage|elderly|older|future|uncle|fake|avatar|host|child|toddler|baby|another) (?=[A-Z])', '', n, flags=re.I)
+        fixed = n in merge.values()
+        if not n or not fixed and (len(n) < (1 if lead > 0 or paid[n] > 2 else 2) or not ntok(n) or not n[0].isupper() or ' no ' in n or ':' in n or n in ('A', 'I') or lead < 1 and re.match(r'[A-Z]{4,}\b|Angry ', n) or re.match(r'(list|associates|friends|family|members|relatives|allies|enemies|voice) of ', n, re.I) or 0 < lead < 1 and GROUP.search(n) or re.search(r'\band\b|&|#|\d|,|^(man|woman|boy|girl|waitress|waiter|narrator|announcer|reporter|himself|herself|themselves|various|additional|guard|cop|policeman|bartender|customer|priest)\b', ' '.join(bare(n)), re.I) or bare(n)[0].lower().strip('.') in TITLE and len(ntok(n)) < 2 and lead < 1 or len(ntok(n)) > (7 if lead > 0 else 4)): return None
+        one = len(ntok(n)) == 1 and not fixed; k = (n if n in ch else None) if fixed else same(n)
         if one and k is None and lead < 1 and any(set(ntok(n)) < s for f in toks.values() for s in f): return None              # "Joe", next to several full names with Joe in them
         if not k: k = n; ch[k] = dict(name=n, eps=set(), lab=collections.Counter(), cats=[], t={n}, names=set(), alt=set(), nick=set(), paid=set(), lead=0, wiki=wiki); toks[k] = forms(n)
         for z in parts[1:]:                                      # "John / Homelander"
@@ -137,7 +138,7 @@ def people(W, eps, shows, credits, log):
     for _, sh, _ in shows:
         found = wikipedia.heading_people(W, HINTS.get(sh.lower(), {}).get('article', sh), known, HINTS.get(sh.lower(), {}).get('cast', [])); above = {c for cats, _ in found.values() for c in cats}
         for n, (cats, played) in found.items():                  # places, crews and creatures have headings too: a person is credited, or the entry says who plays them
-            if not GROUP.search(n) and not n.isupper() and (known(n) or played and n not in above): jobs.append((n, list(dict.fromkeys(cats)), .1, None)); listed.add(n)
+            if n in merge or not GROUP.search(n) and not n.isupper() and (known(n) or played and n not in above): jobs.append((n, list(dict.fromkeys(cats)), .1, None)); listed.add(n)
     jobs += [(n, [], 2 if i < 12 else 1 if len(credits['main']) < 60 else 0, None) for i, n in enumerate(credits['main'])]
     at = {(e['s'], e['e']): i for i, e in enumerate(eps)}
     jobs += [(n, [], 0, at.get(se)) for se, names in credits['guest'].items() for n in sorted(names)]+[(n, [], .1, None) for n in credits['anime']]
@@ -182,7 +183,7 @@ def people(W, eps, shows, credits, log):
     for z, v in held.items():
         if len(v) == 1:
             for a in ('the ', 'The '): own[a+z].setdefault(min(v), 2)
-    for a, k in force.items(): own[a] = {k: 9} if k else {}       # '' = nobody: Hokage is an office
+    for a, k in force.items(): own[a] = {k: 9} if k in ch else {}       # '' = nobody: Hokage is an office
     for k, c in ch.items():                                      # Kimberly Bauer is always "Kim", Charles-Haden Savage "Charles"
         f = bare(k)[0]                                           # and Hillary Banks is spelled "Hilary"
         if c['lead'] >= 1 and len(f) > 4:
@@ -344,7 +345,7 @@ def groups(G, ch, lo=5, hi=8):
         comm = max([comm]+more, key=lambda c: nx.community.modularity(G, c, weight='c')-.8*max(0, share(c)-.38)+.35*together(lab(c)))
     return sorted(comm, key=lambda m: -sum(G.degree(k, weight='w') for k in m))
 
-BORING = re.compile(r'characters?$|^characters|males?$|females?$|stub|article|page|image|status|deceased|alive|living|season|episode|introduced|appear|main|minor|major|recurring|guest|supporting|by |need|with|article|canon|candidates|template|debut|height|born|age|class|individuals|humans?$|hair|eye|anime|manga|one[- ]time|adults|children|teen|relationship|who is|love interest|\\bmen$|\\bwomen$|gag|celebrit|\\bdivorc|mothers|fathers|parents|residents|antagonist|protagonist|villains?$|heroes$|users$|animals$|killers?$|kinslay|business|propriet|a to z|bullies|regents|^wards$|^protected|'
+BORING = re.compile(r'synopsis|overview|background|characters?$|^characters|males?$|females?$|stub|article|page|image|status|deceased|alive|living|season|episode|introduced|appear|main|minor|major|recurring|guest|supporting|by |need|with|article|canon|candidates|template|debut|height|born|age|class|individuals|humans?$|hair|eye|anime|manga|one[- ]time|adults|children|teen|relationship|who is|love interest|\\bmen$|\\bwomen$|gag|celebrit|\\bdivorc|mothers|fathers|parents|residents|antagonist|protagonist|villains?$|heroes$|users$|animals$|killers?$|kinslay|business|propriet|a to z|bullies|regents|^wards$|^protected|'
     # never group or label people by identity
     r'lgbt|gay|lesbian|bisexual|transgender|queer|christian|catholic|jew|muslim|hindu|buddhis|atheis|religio|african|asian|american|european|canadian|hispanic|latin|ethnic|\brace|nationalit|disab|alcohol|smoker|criminal|addict|overweight|immigrant|illness', re.I)
 def short_name(k, ch):
@@ -423,16 +424,18 @@ def ntok(s):
 
 def credits(meta, shows, title, log):
     """Pictures by character name, and who is credited in which episode. TVmaze, and AniList for anime."""
-    pics, actor, who = {}, {}, dict(main=[], guest=collections.defaultdict(set), anime=[], alias={})
+    pics, actor, who = {}, {}, dict(main=[], guest=collections.defaultdict(set), anime=[], alias={}, nophoto={}, stills={}, media=[])
     def keep(c):
         n = c['character']['name']
         if c['character'].get('image'): pics.setdefault(n, c['character']['image']['medium'])
         elif meta.get('type') != 'Animation' and not c.get('voice') and c['person'].get('image'): actor.setdefault(n, c['person']['image']['medium'])
+        elif meta.get('type') != 'Animation': who['nophoto'].setdefault(n, c['person']['name'])
     for sid, _, offset in shows:
         for c in get(f'https://api.tvmaze.com/shows/{sid}/cast') or []:
             keep(c); who['main'].append(c['character']['name'])
         for s in get(f'https://api.tvmaze.com/shows/{sid}/seasons') or []:
             for e in get(f"https://api.tvmaze.com/seasons/{s['id']}/episodes", {'embed': 'guestcast'}) or []:
+                if e.get('image'): who['stills'][(e['season']+offset, e['number'])] = e['image']['original']
                 for c in [c for c in e.get('_embedded', {}).get('guestcast', []) if not c.get('self')]: keep(c); who['guest'][(e['season']+offset, e['number'])].add(c['character']['name'])
     if meta.get('type') == 'Animation' and meta.get('language') == 'Japanese':
         def ani(q, **v):
@@ -446,15 +449,24 @@ def credits(meta, shows, title, log):
                 f.write_bytes(r.content)
             return json.loads(f.read_bytes())['data']
         for sh in [s for _, s, _ in shows]:
-            m = ani('query($s:String){Page(perPage:5){media(search:$s,type:ANIME,format:TV,sort:SEARCH_MATCH){id}}}', s=sh)                 # later seasons are separate entries
+            m = ani('query($s:String){Page(perPage:5){media(search:$s,type:ANIME,format:TV,sort:SEARCH_MATCH){id}}}', s=HINTS.get(sh.lower(), {}).get('ani', sh))                 # later seasons are separate entries
             for mid in [z['id'] for z in (m or {'Page': {'media': []}})['Page']['media']][:3 if len(shows) > 1 else 5]:
+                who['media'].append(mid)
                 for pg in range(1, 5):
                     d = ani('query($i:Int,$p:Int){Media(id:$i){characters(page:$p,perPage:25,sort:FAVOURITES_DESC){pageInfo{hasNextPage} nodes{name{full alternative} image{large}}}}}', i=mid, p=pg)
                     if not d: break
                     d = d['Media']['characters']
-                    for c in d['nodes']: pics.setdefault(c['name']['full'], c['image']['large']); who['anime'].append(c['name']['full']); who['alias'][c['name']['full']] = [a.strip() for a in [re.sub(r'\s*[(（].*$', '', a or '') for a in c['name'].get('alternative') or []] if a and re.fullmatch(r"[A-Z][\w .'’-]{2,30}", a.strip()) and a.isascii()]
+                    for c in d['nodes']:
+                        if '/default.' not in c['image']['large']: pics.setdefault(c['name']['full'], c['image']['large'])      # their "no image" sign
+                        who['anime'].append(c['name']['full']); who['alias'][c['name']['full']] = [a.strip() for a in [re.sub(r'\s*[(（].*$', '', a or '') for a in c['name'].get('alternative') or []] if a and re.fullmatch(r"[A-Z][\w .'’-]{2,30}", a.strip()) and a.isascii()]
                     if not d['pageInfo']['hasNextPage']: break
+    for sister in HINTS.get(title.lower(), {}).get('kin', []):       # the same people in another show, under the same full name; only pictures, not credits
+        for c in cast_of(find_show(sister)['id']):
+            if c['character'].get('image'): pics.setdefault(c['character']['name'], c['character']['image']['medium'])
     return pics, actor, who
+
+def cast_of(sid):
+    return (get(f'https://api.tvmaze.com/shows/{sid}/cast') or [])+[c for s in get(f'https://api.tvmaze.com/shows/{sid}/seasons') or [] for e in get(f"https://api.tvmaze.com/seasons/{s['id']}/episodes", {'embed': 'guestcast'}) or [] for c in e.get('_embedded', {}).get('guestcast', []) if not c.get('self')]
 
 def shown(k):
     """A name the way the map writes it."""
@@ -465,17 +477,19 @@ def NOFACE(sl):
     l = next((v['faces'] for k, v in SHOWS.items() if slug(k) == sl and 'faces' in v), None)
     return lambda n: l is not None and (not l or shown(n) in l)
 
-def avatars(ch, ids, sl, pics, log):
+def avatars(ch, ids, sl, credits, W, hint, drawn, log):
     from PIL import Image
-    pics, actor = pics; own = set(pics); pics = {**actor, **pics}
-    full = collections.defaultdict(list); single = collections.defaultdict(set)
-    for n in pics:
-        t = ntok(n); full[' '.join(sorted(t))].append(n)
-        for w in t: single[w].add(n)
-    mine = collections.Counter(w for k in ids for w in set(ntok(k)))
-    exact = {norm(n): n for n in reversed(list(pics))}
-    import difflib
-    def find(k):
+    import difflib, pictures
+    pics, actor, who = credits; own = set(pics); pics = {**actor, **pics}; mine = collections.Counter(w for k in ids for w in set(ntok(k)))
+    @functools.lru_cache(None)
+    def shelves(names):
+        full = collections.defaultdict(list); single = collections.defaultdict(set)
+        for n in names:
+            t = ntok(n); full[' '.join(sorted(t))].append(n)
+            for w in t: single[w].add(n)
+        return full, single, {norm(n): n for n in reversed(names)}
+    def find(k, among=pics):
+        full, single, exact = shelves(tuple(among))
         if norm(k) in exact: return exact[norm(k)]
         for n in [k, *sorted(ch[k]['t']), *[l for l, _ in ch[k]['lab'].most_common(4)]]:      # same name, or another name of theirs
             t = ntok(n)
@@ -484,26 +498,32 @@ def avatars(ch, ids, sl, pics, log):
         c = [n for n in dict.fromkeys(c) if len(ntok(n)) > 1 or mine[ntok(n)[0]] == 1]
         if len(c) == 1: return c[0]
         m = difflib.get_close_matches(norm(k), list(exact), 1, .9); return exact[m[0]] if m else None                              # "Greene" / "Green"
-    off = NOFACE(sl)
+    off = NOFACE(sl); known = {k: (pics[n], 1 if n in own else 2, None, None) for k in ids for n in [None if off(k) or shown(k) in hint.get('pics', {}) or k in hint.get('pics', {}) else find(k)] if n}
+    known.update(pictures.more(sys.modules[__name__], W, [k for k in ids if k not in known and not off(k)], hint, credits, find, log))
+    seen = {}
     def one(k):
-        n = None if off(k) else find(k)
-        if not n: return None
+        if k not in known: return None
+        u, kind, square, _ = known[k]
         try:
-            im = Image.open(io.BytesIO(get(pics[n], binary=True))).convert('RGBA'); bg = Image.new('RGBA', im.size, '#e9e6df'); bg.alpha_composite(im); im = bg.convert('RGB')
+            if 'wikimedia' in u: turn('wikimedia', .5)
+            im = Image.open(io.BytesIO(get(u, binary=True))).convert('RGBA'); own_square = square or hint.get('crop', {}).get(shown(k)); found = not own_square and shown(k) not in hint.get('crop', {}) and kind == 1 and drawn and pictures.head(im); bg = Image.new('RGBA', im.size, '#e9e6df'); bg.alpha_composite(im); im = bg.convert('RGB')
             w, h = im.size; q = min(w, h); x = (w-q)//2; y = int((h-q)*.12)
-            return im.crop((x, y, x+q, y+q)).resize((128, 128), Image.LANCZOS), 1 if n in own else 2
+            if own_square: x, y, q = (round(v*w/100) for v in own_square); q = min(q, w, h); x = min(x, w-q); y = min(y, h-q)
+            elif found: x, y, q = map(round, found)
+            seen[shown(k)] = [u, kind, [round(100*v/w, 1) for v in (x, y, q)], 'hand' if own_square else 'head' if found else '']
+            return im.crop((x, y, x+q, y+q)).resize((128, 128), Image.LANCZOS), kind
         except Exception as e: log(f'avatar {k}: {e!r}'[:160]); return None
     with ThreadPoolExecutor(3) as ex: got = [g or (None, 0) for g in ex.map(one, ids)]
-    ims = [g[0] for g in got]
+    ims = [g[0] for g in got]; (CACHE/'crops').mkdir(exist_ok=True); put(CACHE/'crops'/f'{sl}.json', json.dumps(seen, ensure_ascii=False))
     cols = 10; sheet = Image.new('RGB', (cols*128, math.ceil(len(ids)/cols)*128), '#cfcabf')
     for i, im in enumerate(ims):
         if im: sheet.paste(im, (i % cols*128, i//cols*128))
-    tmp = OUT/f'.{sl}.tmp'; sheet.save(tmp, 'WEBP', quality=80, method=4); tmp.replace(OUT/f'{sl}.webp')
+    tmp = OUT/f'.{sl}.tmp'; sheet.save(tmp, 'WEBP', quality=74, method=6); tmp.replace(OUT/f'{sl}.webp')
     small = Image.new('RGB', (5*96, 96), '#cfcabf')                 # the five leads, for the home map
     for i, im in enumerate(ims[:5]):
         if im: small.paste(im.resize((96, 96), Image.LANCZOS), (i*96, 0))
-    small.save(tmp, 'WEBP', quality=78, method=4); tmp.replace(OUT/f'{sl}.s.webp')
-    log(f'{sum(im is not None for im in ims)}/{len(ids)} avatars; none for: '+', '.join(k for k, im in zip(ids, ims) if im is None)[:400]); return [g[1] for g in got]
+    small.save(tmp, 'WEBP', quality=74, method=6); tmp.replace(OUT/f'{sl}.s.webp')
+    log(f'{sum(im is not None for im in ims)}/{len(ids)} avatars; none for: '+', '.join(k for k, im in zip(ids, ims) if im is None)[:400]); return [g[1] for g in got], [[shown(k), *known[k][3]] for k, g in zip(ids, got) if g[1] and known[k][3]]
 
 def spearman(x, y):
     from scipy.stats import spearmanr
@@ -512,7 +532,7 @@ def spearman(x, y):
 def build(name, cap=80, log=functools.partial(print, flush=True)):
     t0 = time.time(); hint = HINTS.get(name.lower(), {})
     title, meta, eps, shows = listing(name, hint, log); sl = slug(title); wp = wikipedia.Wikipedia(S, CACHE); listed = len(eps)
-    pages = add_text(wp, eps, shows, log); pics, actor, who = credits(meta, shows, title, log); ch, called = people(wp, eps, shows, who, log); told = sum(len(e['x'].split()) > 25 for e in eps)
+    pages = add_text(wp, eps, shows, log); pics, actor, who = credits(meta, shows, title, log); ch, called = people(wp, eps, shows, who, log); who['played'] = {} if meta.get('type') == 'Animation' else {n: v for _, sh, _ in shows for n, v in wikipedia.players(wp, HINTS.get(sh.lower(), {}).get('article', sh), HINTS.get(sh.lower(), {}).get('cast', [])).items()}; told = sum(len(e['x'].split()) > 25 for e in eps)
     W, E, solo = read_plots(eps, called, log); source, check = 'plots', None
     def choose(W, solo):
         r = sorted((k for k in ch if len(ch[k]['eps']) >= 2 and solo[k] >= 2), key=lambda k: -(solo[k]**.5*len(ch[k]['eps'])**.5)); return r[:cap]
@@ -540,7 +560,7 @@ def build(name, cap=80, log=functools.partial(print, flush=True)):
     tiny = [n for n in dict.fromkeys(who['main'][:5]) if not re.match('Narrator|Additional', n) and n not in gone and min([i for i, k in enumerate(ids) if any(set(ntok(n)) <= set(ntok(m)) or set(ntok(m)) <= set(ntok(n)) for m in {k, *ch[k]['names'], *ch[k]['nick']} if ntok(m))] or [0]) > len(ids)*.4]
     if gone or tiny: log('LEADS MISSING: '+', '.join(gone)+'  SMALL: '+', '.join(tiny))
     comm = groups(G, ch); ci = {k: j for j, m in enumerate(comm) for k in m}
-    mx = solo[ids[0]]; R = np.array([14+40*(solo[k]/mx)**.42 for k in ids]); pos, fit = layout(G, ids, comm, R, log); has = avatars(ch, ids, sl, (pics, actor), log)
+    mx = solo[ids[0]]; R = np.array([14+40*(solo[k]/mx)**.42 for k in ids]); pos, fit = layout(G, ids, comm, R, log); has, photos = avatars(ch, ids, sl, (pics, actor, who), wp, hint, meta.get('type') == 'Animation', log)
     seasons = sorted({e['s'] for e in eps}); ix = {k: i for i, k in enumerate(ids)}; nodes = []
     for i, k in enumerate(ids):
         cnt = collections.Counter(eps[j]['s'] for j in ch[k]['eps'])
@@ -558,7 +578,7 @@ def build(name, cap=80, log=functools.partial(print, flush=True)):
         links.append([ix[a], ix[b], max(.001, round(d['s']/top, 3)), len(E[p]) if source == 'scenes' else len(ch[a]['eps'] & ch[b]['eps']), [f"{x['lab']} {x['t']}" for x in be]])
     mod = nx.community.modularity(G, comm, weight='s')
     kind = 'Anime' if meta.get('type') == 'Animation' and meta.get('language') == 'Japanese' else 'Animation' if meta.get('type') == 'Animation' else 'Comedy' if 'Comedy' in meta.get('genres', []) else 'Drama'
-    out = dict(title=title, slug=sl, kind=kind, pages=pages, tvmaze=meta['url'], scenes=SCENES.get(sl), source=source, check=check, fit=fit, span=[min(eps, key=lambda e: e['s'])['sn'], max(eps, key=lambda e: e['s'])['sn']], episodes=told, listed=listed, seasons=len(seasons), modularity=round(mod, 3), groups=[group_name(m, {k: ch[k] for k in ids}, G) for m in comm], nodes=nodes, links=links)
+    out = dict(title=title, slug=sl, kind=kind, pages=pages, tvmaze=meta['url'], scenes=SCENES.get(sl), source=source, check=check, fit=fit, span=[min(eps, key=lambda e: e['s'])['sn'], max(eps, key=lambda e: e['s'])['sn']], photos=photos, episodes=told, listed=listed, seasons=len(seasons), modularity=round(mod, 3), groups=[group_name(m, {k: ch[k] for k in ids}, G) for m in comm], nodes=nodes, links=links)
     put(OUT/f'{sl}.json', json.dumps(out, ensure_ascii=False, separators=(',', ':')))
     if not os.environ.get('CAST_ATLAS_BATCH'): index()           # library.py does it once, at the end
     log(f'{title}: {len(nodes)} characters, {len(links)} ties, {len(comm)} groups, modularity {mod:.2f}, {time.time()-t0:.0f}s')

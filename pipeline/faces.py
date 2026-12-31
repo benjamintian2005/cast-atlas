@@ -19,6 +19,7 @@ def off(name, who):
     h = build.SHOWS[name]; h['faces'] = [] if not who or h.get('faces') == [] else sorted({*h.get('faces', []), *(d['nodes'][names[w.lower()]]['n'] for w in who)})
     gone = [i for i, n in enumerate(d['nodes']) if n['img'] and (not h['faces'] or n['n'] in h['faces'])]
     for i in gone: d['nodes'][i]['img'] = 0
+    d['photos'] = [p for p in d.get('photos', []) if p[0] not in {d['nodes'][i]['n'] for i in gone}]
     for g, size, cols in ((build.OUT/f'{sl}.webp', 128, 10), (build.OUT/f'{sl}.s.webp', 96, 5)):
         if not any(n['img'] for n in d['nodes']): g.unlink(missing_ok=True); continue
         hit = [i for i in gone if cols == 10 or i < 5]

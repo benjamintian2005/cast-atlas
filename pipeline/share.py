@@ -7,7 +7,7 @@ import argparse, hashlib, html, http.server, json, os, pathlib, re, shutil, subp
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent; SITE, DIST, KEPT = ROOT/'site', ROOT/'dist', ROOT/'cache'/'cards'
 REPO = 'https://github.com/benjamintian2005/cast-atlas'
-LEADS = 5                                                        # characters per show with a preview picture of their own; the rest use their show's
+LEADS = 3                                                        # characters per show with a preview picture of their own; the rest use their show's
 SEAS = ['Comedy', 'Drama', 'Animation', 'Anime']
 esc = lambda s: html.escape(str(s), quote=True)
 count = lambda n, w: f"{n:,} {w}{'' if n == 1 else 's'}"
@@ -74,7 +74,7 @@ def cards(L, lanes):
     print(f'drawing {sum(map(len, todo))} preview pictures', flush=True)
     try:
         for i in range(len(todo)):
-            run.append(subprocess.Popen([chrome(), '--headless=new', f'--user-data-dir={tmp}/{i}', '--no-first-run', '--hide-scrollbars', '--force-device-scale-factor=1.25', '--window-size=800,420', f'http://127.0.0.1:{srv.server_port}/{i}/'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+            run.append(subprocess.Popen([chrome(), '--headless=new', f'--user-data-dir={tmp}/{i}', '--no-first-run', '--hide-scrollbars', '--window-size=800,420', f'http://127.0.0.1:{srv.server_port}/{i}/'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
         seen, t = 0, time.time()
         while not end.wait(2):
             if len(got) != seen: seen, t = len(got), time.time()
@@ -94,7 +94,7 @@ def head(at, title, text, card, alt, address, root):
     return f'''<base href="{esc(root)}"><title>{esc(title)} · Cast Atlas</title>
 <meta name="description" content="{esc(text)}"><link rel="canonical" href="{esc(url)}">
 <meta property="og:type" content="website"><meta property="og:site_name" content="Cast Atlas"><meta property="og:title" content="{esc(title)}"><meta property="og:description" content="{esc(text)}"><meta property="og:url" content="{esc(url)}">
-<meta property="og:image" content="{esc(pic)}"><meta property="og:image:width" content="1000"><meta property="og:image:height" content="525"><meta property="og:image:alt" content="{esc(alt)}"><meta name="twitter:card" content="summary_large_image">'''
+<meta property="og:image" content="{esc(pic)}"><meta property="og:image:width" content="800"><meta property="og:image:height" content="420"><meta property="og:image:alt" content="{esc(alt)}"><meta name="twitter:card" content="summary_large_image">'''
 
 def show_text(d):
     a, b, *_ = next((l for l in d['links'] if l[3] >= 5), d['links'][0]); N = d['nodes']
@@ -132,6 +132,7 @@ def credits(L):
     """One plain page. build.py writes it to site/ whenever the library changes."""
     wiki = lambda t: 'https://en.wikipedia.org/wiki/'+urllib.parse.quote(t.replace(' ', '_'), safe="()_,:'!")
     ask = REPO+'/issues/new?'+urllib.parse.urlencode(dict(title='Change or remove: ', body='Show or character:\n\nLink to the map:\n\nWhat should change or go:\n\nIf it is about a picture, are you the owner, the person in it, or writing for them?\n'), quote_via=urllib.parse.quote)
+    free = sorted({(who, by, lic, page) for d in L for _, who, by, lic, page in d.get('photos', [])}); photos = f'''<dt>Free photos</dt><dd>From Wikimedia Commons, cropped. {'; '.join(f'<a href="{esc(page)}">{esc(who)}</a> by {esc(by)}, {esc(lic)}' for who, by, lic, page in free)}.</dd>\n''' if free else ''
     def show(d): return f'''<li><b>{esc(d['title'])}</b> <a href="{esc(d['tvmaze'])}">TVmaze</a>{f' <a href="{esc(d["scenes"])}">Scene records</a>' if d.get('scenes') else ''}<details><summary>{count(len(d['pages']), 'Wikipedia page')}</summary>{', '.join(f'<a href="{esc(wiki(p))}">{esc(p)}</a>' for p in d['pages'])}</details></li>'''
     return f'''<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Credits · Cast Atlas</title>
@@ -157,7 +158,7 @@ details{{font-size:15px;color:var(--dim)}}details a{{margin:0}}summary{{cursor:p
 <dl><dt>Plots and names</dt><dd><a href="https://en.wikipedia.org">Wikipedia</a> and the people who write it, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. The maps count who is named together in each episode’s plot. The plots themselves are not copied here.</dd>
 <dt>Episodes, casts and most pictures</dt><dd><a href="https://www.tvmaze.com">TVmaze</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.</dd>
 <dt>Anime names and pictures</dt><dd><a href="https://anilist.co">AniList</a>.</dd>
-<dt>Scene records</dt><dd><a href="https://github.com/rfordatascience/tidytuesday/tree/master/data/2020/2020-09-08">tidytuesday</a> for Friends, <a href="https://github.com/jeffreylancaster/game-of-thrones">Jeffrey Lancaster</a> for Game of Thrones.</dd>
+{photos}<dt>Scene records</dt><dd><a href="https://github.com/rfordatascience/tidytuesday/tree/master/data/2020/2020-09-08">tidytuesday</a> for Friends, <a href="https://github.com/jeffreylancaster/game-of-thrones">Jeffrey Lancaster</a> for Game of Thrones.</dd>
 <dt>Drawing</dt><dd><a href="https://d3js.org">D3</a>, and the typeface <a href="https://fonts.google.com/specimen/Archivo">Archivo</a> by Omnibus-Type.</dd></dl>
 <p style="margin-top:20px">You may reuse the map data under the same CC BY-SA 4.0 licence. That does not cover the pictures.</p>
 <h2>Pictures</h2>

@@ -18,8 +18,17 @@ Search any show. If there is no map yet, press "Build a map" (only with serve.py
     python3 pipeline/library.py --again --only "Lost" "House"      # draw these again
     python3 pipeline/check.py                                      # checks every map, also against the pairs fans expect (known.json)
 
-`shows.json` is the library. Most shows need no hints. The ones that do list a TVmaze id, a Wikipedia article, extra character pages,
-names that are one person (`same`) or a word that always means one person (`words`).
+`shows.json` is the library. Most shows need no hints. The ones that do list a TVmaze id, a Wikipedia article, a title for AniList (`ani`), extra character pages,
+names that are one person (`same`; listed under `""`, a name is nobody) or a word that always means one person (`words`).
+
+Everyone is drawn as a face, however small their part. A picture comes from the first of these that has one:
+
+1. the character, on TVmaze or AniList, or on a sister show named in `kin` (Family Guy looks in The Cleveland Show)
+2. `pics` in `shows.json`: another spelling (`"Klein": "Ryoutarou Tsuboi"`), a real person who appears as themselves (`{"real": "Oscar Wilde"}`),
+   or a cut from an episode still (`{"still": [season, episode, left, top, width]}`, in % of its width)
+3. the actor, on TVmaze or as a free photo from Wikipedia. When the credits skip a part, the character's Wikipedia page says who played it. Free photos are named with author and licence under the map and on the credits page
+
+On a whole figure drawn on white, `pictures.py` looks for the head. Where it gets that wrong, `crop` says which square to take, or 0 for the usual one.
 
 `library.py` reads Wikipedia for all shows together, then draws. It holds a map back if fewer than 60% of episodes have a plot, fewer than
 8 characters are found, or one group swallows more than 70% of the cast. It also names leads that are missing or suspiciously small.
@@ -34,7 +43,7 @@ Needs Python 3 with requests, numpy, scipy, scikit-learn, networkx and Pillow. N
     python3 serve.py dist                                          # look at it on http://localhost:8766
 
 gives every show and character an address (`/friends`, `/friends/rachel-green`) with its own title, text and preview picture. The pictures are drawn by
-the site's own map code (`card.js`) in Chrome without a window: one for the home map, one per show and one for each show's five leads. Only what changed
+the site's own map code (`card.js`) in Chrome without a window: one for the home map, one per show and one for each show's first three leads. Only what changed
 is drawn again. `dist/` is plain files for a host that serves `friends.html` as `/friends` and `404.html` for the rest; `vercel.json` asks Vercel for that.
 
 Old `#` links keep working on the public site. To put a new version online:
@@ -74,7 +83,7 @@ Wikipedia allows an anonymous tool 10 requests a minute, so a new show takes one
 
 - Plots name leads more than background characters, so small parts are less certain.
 - "Episode plots" counts how often someone is named or credited, which is fewer than the episodes they appear in.
-- Characters without a picture show initials. Live-action gaps use the actor's photo.
+- About one character in twenty has no picture in these sources and shows initials: mostly one-off cartoon characters, and guests whose actor has no free photo.
 
 ## Credits
 
