@@ -101,6 +101,7 @@ def people(W, eps, shows, credits, log):
     """Who is in this show: names from Wikipedia's character pages, TVmaze credits and AniList, merged, then looked up in the plots."""
     import difflib
     hint = {a: b for _, sh, _ in shows for b, l in HINTS.get(sh.lower(), {}).get('same', {}).items() for a in l}; merge = hint; force = {w: k for _, sh, _ in shows for w, k in HINTS.get(sh.lower(), {}).get('words', {}).items()}; skip = [z for _, sh, _ in shows for z in HINTS.get(sh.lower(), {}).get('skip', [])]      # words in the plots that are nobody: Camp Jaha, or the actors in brackets
+    stay = {n for _, sh, _ in shows for n in HINTS.get(sh.lower(), {}).get('keep', [])}                                              # one mention is enough for them
     ch, toks = {}, {}; billed = [frozenset(ntok(n)) for n in {*credits['main'], *credits['anime'], *(n for v in credits['guest'].values() for n in v)}]
     paid = collections.Counter(n for v in credits['guest'].values() for n in v); star = {z for n in credits['main'] for z in (n, n.split(' / ')[0], n.split(', ')[0])}
     known = lambda n: (lambda t: bool(t) and any(t == s or min(len(t), len(s)) > 1 and (t < s or s < t) for s in billed) or len(star) < 60 and any(set(ntok(s)) < t for s in star))(set(ntok(n)))
@@ -193,8 +194,9 @@ def people(W, eps, shows, credits, log):
                 if m > 15 and len(z) > 2 and z != f and m > 3*said[f] and z.lower() not in STOP and (f.startswith(z) or difflib.SequenceMatcher(None, f, z).ratio() > .85) and not any(ch[o]['lead'] >= 1 and v >= 2 for o, v in own.get(z, {}).items()): own[z][k] = 2.2
     own = collections.defaultdict(dict, {a: v for a, v in own.items() if v and a}); rx = re.compile(r'(?<!\w)('+'|'.join(re.escape(a) for a in sorted(own, key=len, reverse=True))+r')(?!\w|[\'’]t\b)'); hits, where = collections.Counter(), collections.defaultdict(set)
     for i, e in enumerate(eps):
-        e['x'] = re.sub(r'(?:special )?guest (?:star|voice|appearance)s?\b.*', '', LINK.sub(lambda m: m[2] or m[1], wikipedia.tidy(e['x'])), flags=re.I)
+        e['x'] = LINK.sub(lambda m: m[2] or m[1], wikipedia.tidy(e['x']))
         for z in skip: e['x'] = re.sub(z, ' ', e['x'])
+        e['x'] = re.sub(r'(?:special )?guest (?:star|voice|appearance)s?\b.*', '', e['x'], flags=re.I)
         for a in rx.findall(e['x']): hits[a] += 1; where[a].add(i)
     low = collections.Counter(w for e in eps for w in re.findall(r'\b[a-z]{3,}\b', e['x'])); called = {}
     text = ' '.join(e['x'] for e in eps); mid = collections.Counter(re.findall(r'(?<=[a-z,;] )[A-Z][a-z]*\b', text)); weight = {k: 200*c['lead']+3*len(c['eps'])+5*sum(hits[a] for a in {k, *c['names']} if ' ' in a) for k, c in ch.items()}
@@ -224,7 +226,8 @@ def people(W, eps, shows, credits, log):
         if ' ' in a and own[a][k] == 1.8 and len(re.findall(r'\b(?:[Aa]n?|[Tt]he) '+re.escape(a)+r'\b', text)) > .3*n: other.append(a); continue                              # "the King of the Pirates"
         called[a] = k; ch[k]['lab'][a] += n; ch[k]['eps'] |= where[a]
     if other: log('words of other names: '+', '.join(f'{a} {hits[a]}' for a in sorted(other, key=lambda a: -hits[a])[:12]))
-    ch = {k: c for k, c in ch.items() if len(c['eps']) >= 2 and sum(c['lab'].values()) >= 2}; full = {}
+    ch = {k: c for k, c in ch.items() if len(c['eps']) >= 2 and sum(c['lab'].values()) >= 2 or k in stay and c['lab']}; full = {}
+    for k in stay & set(ch): ch[k]['stay'] = True
     for k, c in ch.items():                                      # "Mike" is better shown as "Mike Hannigan"
         more = [n for n in c['names'] if len(ntok(k)) == 1 and set(ntok(k)) < set(ntok(n)) and len(n.split()) < 4 and n not in ch]; full[k] = min(more, key=len) if more else k
         more = [n for n in c['names'] if n in star and 1 < len(n.split()) and (len(n.split()) < len(k.split()) or len(n.split()) == len(k.split()) and bare(n) == bare(k)) and n not in ch]                     # "Stewie Griffin", not his birth certificate
@@ -538,7 +541,7 @@ def build(name, cap=80, log=functools.partial(print, flush=True)):
     pages = add_text(wp, eps, shows, log); pics, actor, who = credits(meta, shows, title, log); ch, called = people(wp, eps, shows, who, log); who['played'] = {} if meta.get('type') == 'Animation' else {n: v for _, sh, _ in shows for n, v in wikipedia.players(wp, HINTS.get(sh.lower(), {}).get('article', sh), HINTS.get(sh.lower(), {}).get('cast', [])).items()}; told = sum(len(e['x'].split()) > 25 for e in eps)
     W, E, solo = read_plots(eps, called, log); source, check = 'plots', None
     def choose(W, solo):
-        r = sorted((k for k in ch if len(ch[k]['eps']) >= 2 and solo[k] >= 2), key=lambda k: -(solo[k]**.5*len(ch[k]['eps'])**.5)); return r[:cap]
+        r = sorted((k for k in ch if len(ch[k]['eps']) >= 2 and solo[k] >= 2 or ch[k].get('stay') and solo[k]), key=lambda k: -(solo[k]**.5*len(ch[k]['eps'])**.5)); return r[:cap]
     keep = choose(W, solo); sc = scene_data(sl)
     if sc:
         W2, E2, solo2, there = scene_edges(sc, ch, eps, log)

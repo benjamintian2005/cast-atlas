@@ -20,7 +20,8 @@ Search any show. If there is no map yet, press "Build a map" (only with serve.py
 
 `shows.json` is the library. Most shows need no hints. The ones that do list a TVmaze id, a Wikipedia article, a title for AniList (`ani`), extra character pages,
 names that are one person (`same`; listed under `""`, a name is nobody), a word that always means one person (`words`),
-text to ignore because it is nobody (`skip`: Camp Jaha, or the actors in brackets), or a kind that TVmaze gets wrong (`kind`).
+text to ignore because it is nobody (`skip`: Camp Jaha, or the actors in brackets), main characters that short plots name only
+once (`keep`), or a kind that TVmaze gets wrong (`kind`).
 
 Everyone is drawn as a face, however small their part. A picture comes from the first of these that has one:
 
