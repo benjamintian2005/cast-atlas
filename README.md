@@ -30,6 +30,7 @@ Everyone is drawn as a face, however small their part. A picture comes from the 
 1. the character, on TVmaze or AniList, or on a sister show named in `kin` (Family Guy looks in The Cleveland Show)
 2. `pics` in `shows.json`: another spelling (`"Klein": "Ryoutarou Tsuboi"`), a real person who appears as themselves (`{"real": "Oscar Wilde"}`),
    who plays them when the credits do not say (`{"actor": "Evan Handler"}`, with `id` or `file` if several people have that name),
+   a character on AniList whose name is spelled differently there (`{"anilist": 160444}`),
    or a cut from an episode still (`{"still": [season, episode, left, top, width]}`, in % of its width)
 3. the actor, on TVmaze or as a free photo from Wikipedia. When the credits skip a part, the character's Wikipedia page says who played it. Free photos are named with author and licence under the map and on the credits page
 

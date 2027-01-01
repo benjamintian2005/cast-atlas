@@ -4,6 +4,7 @@ and for live action a free photo of the actor from Wikipedia. Free photos come w
 In shows.json   "kin": ["The Cleveland Show"]                      look for their pictures there too
                 "pics": {"Jake the Dog": "Jake",                   the name TVmaze uses
                          "Donald Trump": {"real": "Donald Trump"}, a real person: their photo from that Wikipedia page
+                         "Skeptic": {"anilist": 160444}, a character by their number there, when the spelling differs
                          "Smith Jerrod": {"actor": "Jason Lewis"}, who plays them, when the credits do not say. Add "id" (their number on TVmaze) or
                                                                    "file" (a free photo on Wikimedia Commons) when several people have that name
                          "Jet": {"still": [1, 10, 40, 5, 30]}}     season, episode, and a square in that episode's still: left, top, width, in % of its width"""
@@ -54,6 +55,15 @@ def anilist(B, name, shows):
     for c in json.loads(f.read_bytes())['data']['Page']['characters']:
         if {m['id'] for m in c['media']['nodes']} & set(shows) and key(name) in map(key, [c['name']['full'], *c['name']['alternative']]) and 'default' not in c['image']['large']: return c['image']['large']
 
+def anilist_one(B, number):
+    f = B.CACHE/f'anilist_character_{number}'
+    if not f.exists():
+        B.turn('anilist', 2.2); r = B.S.post('https://graphql.anilist.co', json=dict(query='query($i:Int){Character(id:$i){image{large}}}', variables={'i': number}), timeout=30)
+        if r.status_code == 429: time.sleep(min(90, int(r.headers.get('retry-after') or 60))); return anilist_one(B, number)
+        if r.status_code != 200: return None
+        f.write_bytes(r.content)
+    u = json.loads(f.read_bytes())['data']['Character']['image']['large']; return None if 'default' in u else u
+
 def more(B, W, missing, hint, credits, find, log):
     """{name: (address, kind, square, credit)}   kind 1: the character, 2: their actor, 3: the real person."""
     pics, actor, who = credits; out = {}; say = hint.get('pics', {}); real = {k: v['real'] for k, v in say.items() if isinstance(v, dict) and 'real' in v}
@@ -73,6 +83,10 @@ def more(B, W, missing, hint, credits, find, log):
             p = player(v)
             if p: out[k] = p
             else: log(f"no picture of {v['actor']} for {k}")
+        elif v and 'anilist' in v:
+            u = anilist_one(B, v['anilist'])
+            if u: out[k] = (u, 1, None, None)
+            else: log(f"no picture on AniList under {v['anilist']} for {k}")
         elif v and 'still' in v:
             s, e, *square = v['still']; u = who['stills'].get((s, e))
             if u: out[k] = (u, 1, square, None)
