@@ -104,7 +104,7 @@ def head(at, title, text, card, alt, address, root):
 
 def show_text(d):
     a, b, *_ = next((l for l in d['links'] if l[3] >= 5), d['links'][0]); N = d['nodes']
-    return f"{count(len(N), 'character')} from {count(d['episodes'], 'episode')}, placed by who spends time together. Closest pair: {N[a]['k']} and {N[b]['k']}."
+    return f"{count(len(N), 'character')} from {count(d['episodes'], 'episode')}, placed by who shares the story. Closest pair: {N[a]['k']} and {N[b]['k']}."
 def person_text(d, i):
     n = d['nodes'][i]; near = [d['nodes'][j]['n'] for _, j in d['near'][i][:3]]
     return f"Closest to {both(near)}. "+(f"In {count(n['e'], 'episode')} of {d['title']}." if d['source'] == 'scenes' else f"Named or credited in {count(n['e'], 'episode')} of {d['title']}.")
@@ -116,13 +116,13 @@ def pages(L, address, out, unlisted):
     a = lambda at, t: f'<a href="{esc(root+at)}">{esc(t)}</a>'; taken = {p.stem for p in SITE.iterdir()} | {'cards', 'credits', '404', 'sitemap', 'robots'}; at = ['']
     for d in L:
         sl, N = d['slug'], d['nodes']; assert sl not in taken, sl; at.append(sl); t = show_text(d)
-        write(sl, head(sl, f"{d['title']} character map", t, sl, f"Map of the characters of {d['title']}, grouped by who spends time together", address, root),
+        write(sl, head(sl, f"{d['title']} character map", t, sl, f"Map of the characters of {d['title']}, grouped by who shares the story", address, root),
               f"<h2>{esc(d['title'])}</h2><p>{esc(t)}</p><p>{', '.join(a(f'{sl}/{i}', n['n']) for i, n in zip(d['ids'], N))}</p>")
         for j, (i, n) in enumerate(zip(d['ids'], N)):
             t = person_text(d, j); own = j < LEADS; at.append(f'{sl}/{i}')
             write(f'{sl}/{i}', head(f'{sl}/{i}', f"{n['n']} in {d['title']}", t, f'{sl}/{i}' if own else sl, f"{n['n']} in the middle, everyone else in {d['title']} around them by closeness" if own else f"Map of the characters of {d['title']}", address, root),
                   f"<h2>{esc(n['n'])}</h2><p>{esc(t)}</p><p>{', '.join(a(d['slug']+'/'+d['ids'][k], N[k]['n']) for _, k in d['near'][j][:9])}</p><p>{a(sl, d['title']+' map')}</p>")
-    t = f"{count(len(L), 'show')} as islands. Open one to see who spends time with whom, or look up a character you like."
+    t = f"{count(len(L), 'show')} as islands. Open one to see who shares the story with whom, or look up a character you like."
     b = f"<h2>Every show is an island</h2><p>{esc(t)}</p>"+''.join(f"<h3>{k}</h3><p>{', '.join(a(d['slug'], d['title']) for d in sorted(L, key=lambda d: d['title']) if d['kind'] == k)}</p>" for k in SEAS)+f"<p>{a('credits', 'Credits, and how to have something removed')}</p>"
     h = head('', 'Cast Atlas, maps of TV casts', t, 'home', 'The home map: every show is an island', address, root).replace(' · Cast Atlas</title>', '</title>'); write('index', h, b)
     write('404', f'<base href="{esc(root)}"><title>Not found · Cast Atlas</title><meta name="robots" content="noindex">', b)

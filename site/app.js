@@ -313,13 +313,13 @@ function panel() {
 function panelWorld() {
   const item = w => preview(row(h('span', { className: 'stack' }, (w.m.slice(0, 5).some(m => m[4]) ? [0, 1, 2, 3, 4].filter(i => w.m[i]?.[4]) : [0, 1, 2]).slice(0, 3).map(i => smallFace(w, i))), w.title, plural(w.episodes, 'episode'), null, () => openShow(w.slug)), () => { if (over !== w) { over = w; draw(); } }, () => { over = null; draw(); });
   const named = seas.filter(s => s.kind).sort((a, b) => SEAS.indexOf(a.kind)-SEAS.indexOf(b.kind)), head = {};
-  fill(h('h2', { textContent: lost ? 'No map at that address' : 'Every show is an island' }), h('p', { textContent: `${plural(world.length, 'show')}. Open one to see who spends time with whom, or search for a character you like.` }),
+  fill(h('h2', { textContent: lost ? 'No map at that address' : 'Every show is an island' }), h('p', { textContent: `${plural(world.length, 'show')}. Open one to see who shares the story with whom, or search for a character you like.` }),
     named.length ? h('div', { className: 'seas' }, named.map(s => h('button', { onclick: () => { const top = head[s.kind].offsetTop-body.offsetTop; toSea(s); if (box.w > 560) body.scrollTo({ top, behavior: still ? 'auto' : 'smooth' }); } }, s.kind, h('small', { textContent: s.n })))) : null,
     ...(named.length ? named.flatMap(s => [head[s.kind] = h('h3', { textContent: s.kind }), h('div', { className: 'shows' }, world.filter(w => w.kind === s.kind).map(item))]) : [h('div', { className: 'shows' }, world.map(item))]),
     h('p', { css: { 'margin-top': '22px' } }, credits('Credits, and how to have something removed')));
 }
 function panelGroup(g) {
-  const m = N.filter(n => n.g === g); fill(h('h2', { textContent: D.groups[g] }), h('p', { textContent: `${plural(m.length, 'character')} in ${D.title} who are mostly together.` }), ...m.map(n => row(face(n.i), n.n, presence(n), null, () => person(n.i), n.i)));
+  const m = N.filter(n => n.g === g); fill(h('h2', { textContent: D.groups[g] }), h('p', { textContent: `${plural(m.length, 'character')} in ${D.title} who mostly share the story.` }), ...m.map(n => row(face(n.i), n.n, presence(n), null, () => person(n.i), n.i)));
 }
 function panelPerson(n) {
   const a = adj[n.i].slice(0, 9), mx = a[0].l.s, sm = Math.max(...n.s), best = a[0].l.best;
