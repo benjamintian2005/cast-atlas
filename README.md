@@ -54,7 +54,7 @@ is drawn again. `dist/` is plain files for a host that serves `friends.html` as 
 
 Old `#` links keep working on the public site. To put a new version online:
 
-    python3 pipeline/share.py --address https://cast-atlas.vercel.app --unlisted
+    python3 pipeline/share.py --address https://cast-atlas.vercel.app
     vercel deploy dist --prod --yes --project cast-atlas --archive=tgz
 
 `--unlisted` asks search engines to leave the site out; link previews still work. Leave it off to be found.
